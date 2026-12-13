@@ -10,4 +10,4 @@
 - Tabela de frete, cobrança parcial 1–12x (Pix/Stripe/Mercado Pago), custos da
   viagem, margem e relatório por período, veículo e motorista.
 - Planos com limite de veículos e usuários; lembretes SMTP de vencimento.
-- Interface pt-BR/EN/ES em primeira pessoa, sem UI nativa visível.
+- Interface pt-BR/EN/ES sem primeira pessoa, sem UI nativa visível.
