@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-web/
+capturas/
+test-results/
+playwright-report/
+*.db
+*.db-shm
+*.db-wal
+.env
+.astro/
