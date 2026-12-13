@@ -400,3 +400,320 @@ export function ConfirmModal({
     </Modal>
   );
 }
+
+export function Drawer({
+  title,
+  closeLabel,
+  onClose,
+  children,
+}: {
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+  children: preact.ComponentChildren;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div class="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label={title}>
+        <div class="drawer-head">
+          <h2>{title}</h2>
+          <button type="button" class="icon-btn" aria-label={closeLabel} onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div class="drawer-body">{children}</div>
+      </aside>
+    </div>
+  );
+}
+
+export interface ActionMenuItem {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+}
+
+export function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  if (items.length === 0) return null;
+  return (
+    <div class="action-menu" ref={ref}>
+      <button
+        type="button"
+        class="btn ghost small menu-trigger"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+      >
+        ···
+      </button>
+      {open && (
+        <div class="action-menu-list" role="menu" aria-label={label}>
+          {items.map((item) => (
+            <button
+              type="button"
+              key={item.label}
+              role="menuitem"
+              class={item.danger ? "action-menu-item danger" : "action-menu-item"}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(false);
+                item.onClick();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function EmptyState({
+  message,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div class="empty-state">
+      <p class="muted">{message}</p>
+      {actionLabel && onAction && (
+        <button type="button" class="btn primary" onClick={onAction}>
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export interface TabItem {
+  key: string;
+  label: string;
+  count?: number;
+}
+
+export function Tabs({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: TabItem[];
+  value: string;
+  onChange: (key: string) => void;
+  label: string;
+}) {
+  return (
+    <div class="tabs" role="tablist" aria-label={label}>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item.key}
+          role="tab"
+          aria-selected={value === item.key}
+          class={value === item.key ? "tab active" : "tab"}
+          onClick={() => onChange(item.key)}
+        >
+          {item.label}
+          {item.count !== undefined && <span class="tab-count tabular">{item.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface FilterChip {
+  key: string;
+  label: string;
+  count?: number;
+  tone?: "warn" | "bad";
+}
+
+export function FilterBar({
+  search,
+  onSearch,
+  placeholder,
+  chips,
+  activeChip,
+  onChip,
+}: {
+  search: string;
+  onSearch: (value: string) => void;
+  placeholder: string;
+  chips?: FilterChip[];
+  activeChip?: string;
+  onChip?: (key: string) => void;
+}) {
+  return (
+    <div class="filter-bar">
+      <input
+        type="search"
+        class="search-input"
+        value={search}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onInput={(e) => onSearch((e.target as HTMLInputElement).value)}
+      />
+      {chips && chips.length > 0 && onChip && (
+        <div class="filter-chips" role="group">
+          {chips.map((chip) => (
+            <button
+              type="button"
+              key={chip.key}
+              aria-pressed={activeChip === chip.key}
+              class={`filter-chip${activeChip === chip.key ? " active" : ""}${chip.tone ? ` ${chip.tone}` : ""}`}
+              onClick={() => onChip(chip.key)}
+            >
+              <span>{chip.label}</span>
+              {chip.count !== undefined && <span class="chip-count tabular">{chip.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ROUTE_STEPS = ["planejada", "carregando", "em_transito", "entregue"] as const;
+
+export function routeStepIndex(status: string): number {
+  if (status === "planejada") return 0;
+  if (status === "carregando") return 1;
+  if (status === "em_transito" || status === "ocorrencia") return 2;
+  if (status === "entregue") return 3;
+  return 0;
+}
+
+export function RouteBar({ status }: { status: string }) {
+  const step = routeStepIndex(status);
+  const pct = status === "cancelada" ? 0 : Math.round(((step + 1) / ROUTE_STEPS.length) * 100);
+  const tone =
+    status === "entregue"
+      ? "ok"
+      : status === "ocorrencia" || status === "cancelada"
+        ? "bad"
+        : "accent";
+  return (
+    <span class="route-bar" aria-hidden="true">
+      <span class={`route-bar-fill ${tone}`} style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
+export function RouteProgress({
+  origin,
+  destination,
+  status,
+  departure,
+  promised,
+  delivered,
+  distanceKm,
+  weightKg,
+  lang,
+}: {
+  origin: string;
+  destination: string;
+  status: string;
+  departure: string;
+  promised: string;
+  delivered: string;
+  distanceKm: number;
+  weightKg: number;
+  lang: Lang;
+}) {
+  const t = translator(lang);
+  const currentIdx = routeStepIndex(status);
+  const isIncident = status === "ocorrencia";
+  const isCancelled = status === "cancelada";
+  const fillPct = isCancelled ? 0 : Math.round((currentIdx / (ROUTE_STEPS.length - 1)) * 100);
+
+  return (
+    <div class="route-card" aria-label={t("routeProgress")}>
+      <div class="route-endpoints">
+        <div class="route-point">
+          <span class="route-point-label muted small">{t("origin")}</span>
+          <strong>{origin}</strong>
+          <span class="muted small tabular">
+            {t("departure")}: {departure}
+          </span>
+        </div>
+        <div class="route-meta">
+          <Chip lang={lang} status={status} />
+          <span class="muted small tabular">
+            {distanceKm} km · {weightKg} kg
+          </span>
+        </div>
+        <div class="route-point end">
+          <span class="route-point-label muted small">{t("destination")}</span>
+          <strong>{destination}</strong>
+          <span class="muted small tabular">
+            {delivered && delivered !== "—"
+              ? `${t("deliveredAt")}: ${delivered}`
+              : `${t("promised")}: ${promised}`}
+          </span>
+        </div>
+      </div>
+      <div class="route-track">
+        <div class="route-line" aria-hidden="true">
+          <div
+            class={`route-line-fill${status === "entregue" ? " ok" : isIncident || isCancelled ? " bad" : ""}`}
+            style={{ width: `${fillPct}%` }}
+          />
+        </div>
+        <ol class="route-steps">
+          {ROUTE_STEPS.map((step, idx) => {
+            const reached = !isCancelled && idx <= currentIdx;
+            const current = !isCancelled && idx === currentIdx;
+            const stateClass = isCancelled
+              ? "cancelled"
+              : current && isIncident
+                ? "incident"
+                : current && status === "entregue"
+                  ? "done"
+                  : reached
+                    ? "reached"
+                    : "";
+            return (
+              <li key={step} class={`route-step ${stateClass}`}>
+                <span class="route-node" aria-hidden="true" />
+                <span>{statusLabel(lang, step)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
+}

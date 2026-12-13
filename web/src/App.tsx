@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, money, num, post, str, type Row } from "./api";
 import { translator, type Lang } from "./i18n";
 import { Logo } from "./ui";
@@ -7,11 +7,16 @@ import { ClientsView, DriversView, VehiclesView } from "./views-frota";
 import { FinanceView, ReportView } from "./views-gestao";
 import { PlanView } from "./views-plano";
 import { FiscalView } from "./views-fiscal";
-import { LoadsView, TripsView, type ViewProps } from "./views-operacao";
+import { LoadsView, TripsView, type ToastAction, type ViewProps } from "./views-operacao";
 
 type View =
   "trips" | "loads" | "fiscal" | "vehicles" | "drivers" | "clients" | "finance" | "report" | "plan";
 type Screen = "landing" | "login" | "register" | "forgot" | "reset" | "app";
+
+interface ToastState {
+  message: string;
+  action?: ToastAction;
+}
 
 const NAV: { view: View; labelKey: string; group: string; short: string }[] = [
   { view: "trips", labelKey: "navTrips", group: "groupOperation", short: "viagens" },
@@ -36,14 +41,21 @@ export default function App() {
   const [view, setView] = useState<View>("trips");
   const [data, setData] = useState<ViewProps["data"]>({});
   const [plans, setPlans] = useState<Row[]>([]);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimer = useRef<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [form, setForm] = useState({ firmName: "", name: "", email: "", password: "" });
   const [error, setError] = useState("");
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 6000);
+  const notify = useCallback((message: string, action?: ToastAction) => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToast({ message, action });
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+  }, []);
+
+  const navigate = useCallback((target: string) => {
+    setView(target as View);
+    setMoreOpen(false);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -149,15 +161,17 @@ export default function App() {
             <button type="button" class="btn ghost" onClick={() => setScreen("login")}>
               {t("enter")}
             </button>
-            <button type="button" class="btn primary" onClick={() => setScreen("register")}>
-              {t("createAccount")}
-            </button>
           </div>
         </header>
         {screen === "landing" ? (
           <main class="landing-main">
             <h1>{t("tagline")}</h1>
             <p class="landing-sub">{t("heroSub")}</p>
+            <div class="landing-cta">
+              <button type="button" class="btn primary" onClick={() => setScreen("register")}>
+                {t("createAccount")}
+              </button>
+            </div>
             <ul class="landing-points">
               <li>{t("heroTrips")}</li>
               <li>{t("heroFleet")}</li>
@@ -266,7 +280,20 @@ export default function App() {
         )}
         {toast && (
           <div class="toast" role="status">
-            {toast}
+            <span>{toast.message}</span>
+            {toast.action && (
+              <button
+                type="button"
+                class="toast-action"
+                onClick={() => {
+                  const fn = toast.action?.onClick;
+                  setToast(null);
+                  fn?.();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -274,7 +301,7 @@ export default function App() {
   }
 
   const me = (data.me ?? {}) as Row;
-  const viewProps: ViewProps = { lang, data, refresh, notify };
+  const viewProps: ViewProps = { lang, data, refresh, notify, navigate };
   const groups = ["groupOperation", "groupFleet", "groupManagement"];
   return (
     <div class="shell">
@@ -378,7 +405,20 @@ export default function App() {
       </nav>
       {toast && (
         <div class="toast" role="status">
-          {toast}
+          <span>{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              class="toast-action"
+              onClick={() => {
+                const fn = toast.action?.onClick;
+                setToast(null);
+                fn?.();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,17 +1,31 @@
 import { useState } from "preact/hooks";
 import { del, money, num, post, str, type Row } from "./api";
 import { statusLabel, translator } from "./i18n";
-import { Chip, ConfirmModal, FormModal, Info } from "./ui";
+import { ActionMenu, Chip, ConfirmModal, EmptyState, FilterBar, FormModal, Info } from "./ui";
 import type { ViewProps } from "./views-operacao";
 
 const rows = (data: ViewProps["data"], key: string) => (data[key] as Row[]) ?? [];
 
 export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
   const t = translator(lang);
+  const [search, setSearch] = useState("");
+  const [kindFilter, setKindFilter] = useState("all");
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
   const fiscal = (data.fiscal ?? {}) as Row;
   const docs = (fiscal.docs as Row[] | undefined) ?? [];
+
+  const q = search.trim().toLowerCase();
+  const filtered = docs.filter((doc) => {
+    if (kindFilter === "cte" && str(doc, "kind") !== "cte") return false;
+    if (kindFilter === "mdfe" && str(doc, "kind") !== "mdfe") return false;
+    if (kindFilter === "autorizada" && str(doc, "status") !== "autorizada") return false;
+    if (!q) return true;
+    const hay =
+      `${str(doc, "number")} ${str(doc, "plate")} ${str(doc, "issuer")} ${str(doc, "taker")} ${str(doc, "protocol")}`.toLowerCase();
+    return hay.includes(q);
+  });
+
   return (
     <section>
       <div class="page-head">
@@ -22,73 +36,112 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
           {t("newFiscal")}
         </button>
       </div>
-      {!fiscal.providerConfigured && <p class="notice">{t("providerOff")}</p>}
+      <FilterBar
+        search={search}
+        onSearch={setSearch}
+        placeholder={t("search")}
+        activeChip={kindFilter}
+        onChip={setKindFilter}
+        chips={[
+          { key: "all", label: t("allItems"), count: docs.length },
+          {
+            key: "cte",
+            label: "CT-e",
+            count: docs.filter((d) => str(d, "kind") === "cte").length,
+          },
+          {
+            key: "mdfe",
+            label: "MDF-e",
+            count: docs.filter((d) => str(d, "kind") === "mdfe").length,
+          },
+          {
+            key: "autorizada",
+            label: statusLabel(lang, "autorizada"),
+            count: docs.filter((d) => str(d, "status") === "autorizada").length,
+          },
+        ]}
+      />
       <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>{t("kind")}</th>
-              <th>
-                {t("number")}/{t("series")}
-              </th>
-              <th>{t("plate")}</th>
-              <th>
-                {t("issuer")} → {t("taker")}
-              </th>
-              <th class="num">{t("value")}</th>
-              <th class="num">{t("tax")}</th>
-              <th>{t("status")}</th>
-              <th>{t("protocol")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {docs.map((doc) => (
-              <tr key={str(doc, "id")}>
-                <td>{statusLabel(lang, str(doc, "kind"))}</td>
-                <td class="tabular">
-                  {str(doc, "number")}/{str(doc, "series")}
-                </td>
-                <td>{str(doc, "plate") || "—"}</td>
-                <td>
-                  {str(doc, "issuer")} → {str(doc, "taker")}
-                </td>
-                <td class="num tabular">{money(num(doc, "valueCents"), lang)}</td>
-                <td class="num tabular">{money(num(doc, "taxCents"), lang)}</td>
-                <td>
-                  <Chip lang={lang} status={str(doc, "status")} />
-                </td>
-                <td class="tabular">{str(doc, "protocol") || "—"}</td>
-                <td class="row-actions">
-                  {str(doc, "status") !== "autorizada" && (
-                    <button
-                      type="button"
-                      class="btn ghost small"
-                      onClick={async () => {
-                        try {
-                          await post(`/api/fiscal/${str(doc, "id")}/emit`, {});
-                          await refresh();
-                        } catch (err) {
-                          notify(err instanceof Error ? err.message : String(err));
-                        }
-                      }}
-                    >
-                      {t("emit")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    class="btn ghost small danger"
-                    onClick={() => setRemoving(doc)}
-                  >
-                    {t("remove")}
-                  </button>
-                </td>
+        {docs.length === 0 ? (
+          <EmptyState
+            message={t("empty")}
+            actionLabel={t("newFiscal")}
+            onAction={() => setCreating(true)}
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            message={t("noResults")}
+            actionLabel={t("clearFilters")}
+            onAction={() => {
+              setSearch("");
+              setKindFilter("all");
+            }}
+          />
+        ) : (
+          <table class="table">
+            <thead>
+              <tr>
+                <th>{t("kind")}</th>
+                <th>
+                  {t("number")}/{t("series")}
+                </th>
+                <th>{t("plate")}</th>
+                <th>
+                  {t("issuer")} → {t("taker")}
+                </th>
+                <th class="num">{t("value")}</th>
+                <th class="num">{t("tax")}</th>
+                <th>{t("status")}</th>
+                <th>{t("protocol")}</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {docs.length === 0 && <p class="empty">{t("empty")}</p>}
+            </thead>
+            <tbody>
+              {filtered.map((doc) => (
+                <tr key={str(doc, "id")}>
+                  <td>{statusLabel(lang, str(doc, "kind"))}</td>
+                  <td class="tabular">
+                    {str(doc, "number")}/{str(doc, "series")}
+                  </td>
+                  <td>{str(doc, "plate") || "—"}</td>
+                  <td>
+                    {str(doc, "issuer")} → {str(doc, "taker")}
+                  </td>
+                  <td class="num tabular">{money(num(doc, "valueCents"), lang)}</td>
+                  <td class="num tabular">{money(num(doc, "taxCents"), lang)}</td>
+                  <td>
+                    <Chip lang={lang} status={str(doc, "status")} />
+                  </td>
+                  <td class="tabular">{str(doc, "protocol") || "—"}</td>
+                  <td class="row-actions">
+                    <ActionMenu
+                      label={t("actions")}
+                      items={[
+                        ...(str(doc, "status") !== "autorizada"
+                          ? [
+                              {
+                                label: t("emit"),
+                                onClick: async () => {
+                                  try {
+                                    await post(`/api/fiscal/${str(doc, "id")}/emit`, {});
+                                    await refresh();
+                                    notify(t("statusUpdated"));
+                                  } catch (err) {
+                                    notify(err instanceof Error ? err.message : String(err));
+                                  }
+                                },
+                              },
+                            ]
+                          : []),
+                        { label: t("remove"), danger: true, onClick: () => setRemoving(doc) },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {creating && (
         <FormModal
@@ -129,6 +182,7 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
           onSubmit={async (values) => {
             await post("/api/fiscal", values);
             await refresh();
+            notify(t("saved"));
           }}
         />
       )}
@@ -139,6 +193,7 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
           onConfirm={async () => {
             await del(`/api/fiscal/${str(removing, "id")}`);
             await refresh();
+            notify(t("removed"));
           }}
         />
       )}
