@@ -29,6 +29,11 @@ try {
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: "capturas/landing-1440.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "capturas/landing-390.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
   await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
   await page.getByLabel("E-mail").fill("capturas@trunva.example.com");
   await page.getByLabel("Senha").fill("trunva-exemplo-2026");

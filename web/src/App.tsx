@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { api, money, num, post, str, type Row } from "./api";
+import { api, post, str, type Row } from "./api";
 import { translator, type Lang } from "./i18n";
+import { Landing } from "./Landing";
 import { Logo } from "./ui";
 import { LanguagePicker } from "./language-picker";
 import { ClientsView, DriversView, VehiclesView } from "./views-frota";
@@ -153,130 +154,108 @@ export default function App() {
 
   if (screen !== "app") {
     return (
-      <div class="landing">
-        <header class="landing-head">
-          <Logo />
-          <div class="head-actions">
-            {langPicker}
-            <button type="button" class="btn ghost" onClick={() => setScreen("login")}>
-              {t("enter")}
-            </button>
-          </div>
-        </header>
+      <>
         {screen === "landing" ? (
-          <main class="landing-main">
-            <h1>{t("tagline")}</h1>
-            <p class="landing-sub">{t("heroSub")}</p>
-            <div class="landing-cta">
-              <button type="button" class="btn primary" onClick={() => setScreen("register")}>
-                {t("createAccount")}
-              </button>
-            </div>
-            <ul class="landing-points">
-              <li>{t("heroTrips")}</li>
-              <li>{t("heroFleet")}</li>
-              <li>{t("heroFiscal")}</li>
-              <li>{t("heroMargin")}</li>
-            </ul>
-            <h2 class="section-title">{t("plans")}</h2>
-            <div class="plan-grid">
-              {plans.map((plan) => (
-                <article key={str(plan, "key")} class="plan-card">
-                  <h3>{str(plan, "name")}</h3>
-                  <p class="plan-price tabular">
-                    {money(num(plan, "priceCents"), lang)}
-                    <small>{t("perMonth")}</small>
-                  </p>
-                  <p class="muted">
-                    {num(plan, "maxVehicles")} {t("vehiclesUpTo")} · {num(plan, "maxUsers")}{" "}
-                    {t("usersUpTo")}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </main>
+          <Landing
+            lang={lang}
+            plans={plans}
+            langPicker={langPicker}
+            onCreateAccount={() => setScreen("register")}
+            onSignIn={() => setScreen("login")}
+          />
         ) : (
-          <main class="auth-main">
-            <div class="auth-card">
-              <h1>
-                {screen === "login"
-                  ? t("enter")
-                  : screen === "register"
-                    ? t("createAccount")
-                    : screen === "forgot"
-                      ? t("forgot")
-                      : t("newPassword")}
-              </h1>
-              {screen === "register" && (
-                <>
-                  <label class="field">
-                    <span>{t("myCompany")}</span>
-                    <input
-                      value={form.firmName}
-                      onInput={(e) =>
-                        setForm({ ...form, firmName: (e.target as HTMLInputElement).value })
-                      }
-                    />
-                  </label>
-                  <label class="field">
-                    <span>{t("myName")}</span>
-                    <input
-                      value={form.name}
-                      onInput={(e) =>
-                        setForm({ ...form, name: (e.target as HTMLInputElement).value })
-                      }
-                    />
-                  </label>
-                </>
-              )}
-              {screen !== "reset" && (
-                <label class="field">
-                  <span>{t("myEmail")}</span>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onInput={(e) =>
-                      setForm({ ...form, email: (e.target as HTMLInputElement).value })
-                    }
-                  />
-                </label>
-              )}
-              {screen !== "forgot" && (
-                <label class="field">
-                  <span>{screen === "reset" ? t("newPassword") : t("myPassword")}</span>
-                  <input
-                    type="password"
-                    value={form.password}
-                    onInput={(e) =>
-                      setForm({ ...form, password: (e.target as HTMLInputElement).value })
-                    }
-                  />
-                </label>
-              )}
-              {error && (
-                <p class="form-error" role="alert">
-                  {error}
-                </p>
-              )}
-              <button type="button" class="btn primary wide-btn" onClick={submitAuth}>
-                {screen === "login"
-                  ? t("enter")
-                  : screen === "register"
-                    ? t("createAccount")
-                    : screen === "forgot"
-                      ? t("sendReset")
-                      : t("savePassword")}
-              </button>
-              {screen === "login" && (
-                <button type="button" class="btn ghost" onClick={() => setScreen("forgot")}>
-                  {t("forgot")}
+          <div class="landing">
+            <header class="landing-head">
+              <Logo />
+              <div class="head-actions">
+                {langPicker}
+                <button type="button" class="btn landing-enter" onClick={() => setScreen("login")}>
+                  {t("enter")}
                 </button>
-              )}
-              <button type="button" class="btn ghost" onClick={() => setScreen("landing")}>
-                {t("back")}
-              </button>
-            </div>
-          </main>
+              </div>
+            </header>
+            <main class="auth-main">
+              <div class="auth-card">
+                <h1>
+                  {screen === "login"
+                    ? t("enter")
+                    : screen === "register"
+                      ? t("createAccount")
+                      : screen === "forgot"
+                        ? t("forgot")
+                        : t("newPassword")}
+                </h1>
+                {screen === "register" && (
+                  <>
+                    <label class="field">
+                      <span>{t("myCompany")}</span>
+                      <input
+                        value={form.firmName}
+                        onInput={(e) =>
+                          setForm({ ...form, firmName: (e.target as HTMLInputElement).value })
+                        }
+                      />
+                    </label>
+                    <label class="field">
+                      <span>{t("myName")}</span>
+                      <input
+                        value={form.name}
+                        onInput={(e) =>
+                          setForm({ ...form, name: (e.target as HTMLInputElement).value })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
+                {screen !== "reset" && (
+                  <label class="field">
+                    <span>{t("myEmail")}</span>
+                    <input
+                      type="email"
+                      value={form.email}
+                      onInput={(e) =>
+                        setForm({ ...form, email: (e.target as HTMLInputElement).value })
+                      }
+                    />
+                  </label>
+                )}
+                {screen !== "forgot" && (
+                  <label class="field">
+                    <span>{screen === "reset" ? t("newPassword") : t("myPassword")}</span>
+                    <input
+                      type="password"
+                      value={form.password}
+                      onInput={(e) =>
+                        setForm({ ...form, password: (e.target as HTMLInputElement).value })
+                      }
+                    />
+                  </label>
+                )}
+                {error && (
+                  <p class="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button type="button" class="btn primary wide-btn" onClick={submitAuth}>
+                  {screen === "login"
+                    ? t("enter")
+                    : screen === "register"
+                      ? t("createAccount")
+                      : screen === "forgot"
+                        ? t("sendReset")
+                        : t("savePassword")}
+                </button>
+                {screen === "login" && (
+                  <button type="button" class="btn ghost" onClick={() => setScreen("forgot")}>
+                    {t("forgot")}
+                  </button>
+                )}
+                <button type="button" class="btn ghost" onClick={() => setScreen("landing")}>
+                  {t("back")}
+                </button>
+              </div>
+            </main>
+          </div>
         )}
         {toast && (
           <div class="toast" role="status">
@@ -296,7 +275,7 @@ export default function App() {
             )}
           </div>
         )}
-      </div>
+      </>
     );
   }
 

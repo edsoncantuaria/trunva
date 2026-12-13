@@ -79,3 +79,20 @@ test("montar viagem em duas etapas com validação e envio", async ({ page }) =>
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Curitiba/PR → Joinville/SC").first()).toBeVisible();
 });
+
+test("landing exibe rota de exemplo, faixa CT-e, margem e sem overflow em 390px", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Marcos da rota" })).toBeVisible();
+  await expect(page.getByText("Dados de exemplo")).toBeVisible();
+  await expect(page.getByText("BRA2E19")).toBeVisible();
+  await expect(page.getByText("3526 0000 •••• •••• 0000 5700 1000 ••••")).toBeVisible();
+  await page.getByRole("button", { name: /Entregue/ }).click();
+  await expect(page.getByText(/Comprovante com foto/)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+});

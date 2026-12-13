@@ -268,6 +268,36 @@ const dict: Record<string, [string, string, string]> = {
     "Sin movimientos financieros en este viaje.",
   ],
   pixCopied: ["Código Pix copiado.", "Pix code copied.", "Código Pix copiado."],
+  sampleTrip: ["Dados de exemplo", "Sample data", "Datos de ejemplo"],
+  sampleKey: ["Chave truncada (exemplo)", "Truncated key (sample)", "Clave truncada (ejemplo)"],
+  podLabel: ["Comprovante assinado", "Signed proof of delivery", "Comprobante firmado"],
+  fiscalKeyCheck: [
+    "Chave validada · provedor configurável",
+    "Validated key · configurable provider",
+    "Clave validada · proveedor configurable",
+  ],
+  sampleCalc: ["Fechamento de exemplo", "Sample settlement", "Cierre de ejemplo"],
+  kmNavLabel: ["Marcos da rota", "Route milestones", "Hitos de la ruta"],
+  stageOriginNote: [
+    "Veículo, motorista e cargas alocados com checagem de capacidade.",
+    "Vehicle, driver and loads assigned with capacity check.",
+    "Vehículo, conductor y cargas asignados con control de capacidad.",
+  ],
+  stageLoadingNote: [
+    "Conferência, lacre e registro ou emissão de CT-e e MDF-e.",
+    "Check, seal and CT-e / MDF-e recording or issuance.",
+    "Control, precinto y registro o emisión de CT-e y MDF-e.",
+  ],
+  stageTransitNote: [
+    "Linha do tempo com eventos, ocorrências e fotos em rota.",
+    "Timeline with route events, incidents and photos.",
+    "Línea de tiempo con eventos, incidencias y fotos en ruta.",
+  ],
+  stageDeliveredNote: [
+    "Comprovante com foto, recebedor e margem fechada na viagem.",
+    "Proof with photo, receiver and margin closed on the trip.",
+    "Comprobante con foto, receptor y margen cerrado en el viaje.",
+  ],
 };
 
 export function translator(lang: Lang) {
