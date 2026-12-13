@@ -4,7 +4,8 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Viajes con detalle y línea de tiempo](capturas/viagens-1440.png)
+![Landing en campo cobalto profundo con ruta del viaje, CT-e/MDF-e y margen](capturas/landing-1440.png)
+![Viajes con detalle, línea de tiempo y barra lateral cobalto profundo](capturas/viagens-1440.png)
 ![Vehículos y mantenimientos](capturas/veiculos-1440.png)
 ![Finanzas: flete, cobro y costos](capturas/financeiro-1440.png)
 ![Informe por vehículo y conductor](capturas/relatorio-1440.png)

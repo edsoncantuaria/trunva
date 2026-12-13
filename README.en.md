@@ -4,7 +4,8 @@ Carrier: fleet, drivers, loads and trips under control, with CT-e/MDF-e, freight
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Trips with detail and timeline](capturas/viagens-1440.png)
+![Deep cobalt landing with trip route, CT-e/MDF-e strip and margin equation](capturas/landing-1440.png)
+![Trips with detail, timeline and deep cobalt sidebar](capturas/viagens-1440.png)
 ![Vehicles and maintenance](capturas/veiculos-1440.png)
 ![Finances: freight, billing and costs](capturas/financeiro-1440.png)
 ![Report by vehicle and driver](capturas/relatorio-1440.png)

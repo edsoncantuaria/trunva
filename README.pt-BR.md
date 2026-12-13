@@ -4,7 +4,8 @@ Transportadora: frota, motoristas, cargas e viagens sob controle, com CT-e/MDF-e
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Viagens com detalhe e linha do tempo](capturas/viagens-1440.png)
+![Landing em campo cobalto profundo com rota da viagem, CT-e/MDF-e e margem](capturas/landing-1440.png)
+![Viagens com detalhe, linha do tempo e sidebar cobalto profundo](capturas/viagens-1440.png)
 ![Veículos e manutenções](capturas/veiculos-1440.png)
 ![Financeiro: frete, cobrança e custos](capturas/financeiro-1440.png)
 ![Relatório por veículo e motorista](capturas/relatorio-1440.png)
