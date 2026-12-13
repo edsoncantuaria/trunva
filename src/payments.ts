@@ -98,17 +98,17 @@ export async function createCharge(
 ): Promise<ChargeRow> {
   splitInstallments(input.amountCents, input.installments);
   if (input.amountCents > input.maxCents)
-    throw new HttpError(400, "Eu não cobro mais do que o valor em aberto.");
+    throw new HttpError(400, "Cobrança maior do que o valor em aberto não é aceita.");
   const chargeId = id("chg");
   let checkoutUrl = "";
   let code = "";
   let externalId = "";
   if (input.provider === "pix") {
-    if (!env.pixKey) throw new HttpError(503, "Meu Pix não está configurado: falta PIX_KEY.");
+    if (!env.pixKey) throw new HttpError(503, "Pix não configurado: falta PIX_KEY.");
     code = pixCode(env.pixKey, input.firmName, env.pixCity, input.amountCents, chargeId);
   } else if (input.provider === "stripe") {
     if (!env.stripeKey)
-      throw new HttpError(503, "Minha Stripe não está configurada: falta STRIPE_SECRET_KEY.");
+      throw new HttpError(503, "Stripe não configurada: falta STRIPE_SECRET_KEY.");
     const form = new URLSearchParams({
       mode: "payment",
       "line_items[0][price_data][currency]": "brl",
@@ -134,10 +134,7 @@ export async function createCharge(
     externalId = data.id ?? "";
   } else if (input.provider === "mercadopago") {
     if (!env.mercadoPagoToken)
-      throw new HttpError(
-        503,
-        "Meu Mercado Pago não está configurado: falta MERCADOPAGO_ACCESS_TOKEN.",
-      );
+      throw new HttpError(503, "Mercado Pago não configurado: falta MERCADOPAGO_ACCESS_TOKEN.");
     const res = await fetchFn("https://api.mercadopago.com/checkout/preferences", {
       method: "POST",
       headers: {

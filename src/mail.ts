@@ -19,10 +19,7 @@ export type SendMail = (to: string, subject: string, text: string) => Promise<vo
 export function makeSender(env: MailEnv): SendMail {
   return async (to, subject, text) => {
     if (!env.host || !env.from)
-      throw new HttpError(
-        503,
-        "Meu e-mail não está configurado: defina SMTP_HOST e SMTP_FROM para eu enviar.",
-      );
+      throw new HttpError(503, "E-mail não configurado: defina SMTP_HOST e SMTP_FROM para enviar.");
     const transport = nodemailer.createTransport({
       host: env.host,
       port: env.port,

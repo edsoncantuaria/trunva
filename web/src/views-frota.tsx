@@ -251,7 +251,7 @@ export function DriversView({ lang, data, refresh }: ViewProps) {
   const fields = [
     {
       key: "name",
-      label: t("myName").replace("Meu ", "").replace("My ", "").replace("Mi ", ""),
+      label: t("myName"),
       required: true,
     },
     { key: "document", label: t("document") },

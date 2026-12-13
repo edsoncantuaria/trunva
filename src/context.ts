@@ -73,7 +73,7 @@ export function createContext(deps: AppDeps) {
     c.req.param("id") ?? "";
   const own = (table: string, rowId: string, firmId: string) => {
     const row = db.get(`SELECT id FROM ${table} WHERE id = ? AND firm_id = ?`, rowId, firmId);
-    if (!row) throw new HttpError(404, "Não encontrei esse registro na minha transportadora.");
+    if (!row) throw new HttpError(404, "Registro não encontrado nesta transportadora.");
   };
   return { deps, db, mailEnv, paymentEnv, fiscalEnv, sendMail, now, auth, body, param, own };
 }

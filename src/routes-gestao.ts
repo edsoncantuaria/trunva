@@ -116,8 +116,8 @@ export function registerGestao(app: Hono, ctx: Context) {
     if (!lines.length) return c.json({ ok: true, sent: 0 });
     await sendMail(
       me.email,
-      "Meus vencimentos no Trunva",
-      `Estes vencimentos pedem minha atenção:\n\n${lines.join("\n")}`,
+      "Vencimentos no Trunva",
+      `Estes vencimentos pedem atenção:\n\n${lines.join("\n")}`,
     );
     return c.json({ ok: true, sent: lines.length });
   });
@@ -156,9 +156,9 @@ export function registerGestao(app: Hono, ctx: Context) {
       me.firmId,
     )!;
     if (count.n >= planOf(me.plan).maxUsers)
-      throw new HttpError(403, `Meu plano comporta ${planOf(me.plan).maxUsers} usuários.`);
+      throw new HttpError(403, `O plano comporta ${planOf(me.plan).maxUsers} usuários.`);
     if (db.get("SELECT id FROM users WHERE email=?", input.email.toLowerCase()))
-      throw new HttpError(409, "Já tenho uma conta com esse e-mail.");
+      throw new HttpError(409, "Já existe conta com esse e-mail.");
     const userId = id("usr");
     db.run(
       `INSERT INTO users (id, firm_id, name, email, password_hash, role, created_at)

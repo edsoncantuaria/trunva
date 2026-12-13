@@ -10,9 +10,9 @@ export const planOf = (key: string) => PLANS.find((p) => p.key === key) ?? PLANS
 
 export function splitInstallments(amountCents: number, installments: number): number[] {
   if (!Number.isInteger(installments) || installments < 1 || installments > 12)
-    throw new HttpError(400, "Eu parcelo de 1 a 12 vezes.");
+    throw new HttpError(400, "Parcelamento de 1 a 12 vezes.");
   if (!Number.isInteger(amountCents) || amountCents < 100)
-    throw new HttpError(400, "Eu cobro a partir de R$ 1,00.");
+    throw new HttpError(400, "Cobrança a partir de R$ 1,00.");
   const base = Math.floor(amountCents / installments);
   const rest = amountCents - base * installments;
   return Array.from({ length: installments }, (_, i) => base + (i < rest ? 1 : 0));
@@ -46,20 +46,20 @@ export const TRIP_TRANSITIONS: Record<string, TripStatus[]> = {
 };
 export function assertTripTransition(from: string, to: string): void {
   if (!(TRIP_TRANSITIONS[from] ?? []).includes(to as TripStatus))
-    throw new HttpError(400, `Eu não levo uma viagem de "${from}" para "${to}".`);
+    throw new HttpError(400, `Transição de viagem inválida de "${from}" para "${to}".`);
 }
 
 export function normalizePlate(plate: string): string {
   const clean = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(clean))
-    throw new HttpError(400, "Minha placa segue o padrão ABC1D23 ou ABC1234.");
+    throw new HttpError(400, "A placa segue o padrão ABC1D23 ou ABC1234.");
   return clean;
 }
 
 /** Chave de acesso de CT-e/MDF-e: 44 dígitos com dígito verificador módulo 11. */
 export function validateFiscalKey(key: string): string {
   const clean = key.replace(/\D/g, "");
-  if (clean.length !== 44) throw new HttpError(400, "Minha chave de acesso tem 44 dígitos.");
+  if (clean.length !== 44) throw new HttpError(400, "A chave de acesso tem 44 dígitos.");
   let sum = 0;
   let weight = 2;
   for (let i = 42; i >= 0; i--) {
@@ -69,7 +69,7 @@ export function validateFiscalKey(key: string): string {
   const rest = sum % 11;
   const dv = rest === 0 || rest === 1 ? 0 : 11 - rest;
   if (dv !== Number(clean[43]))
-    throw new HttpError(400, "O dígito verificador da minha chave não confere.");
+    throw new HttpError(400, "O dígito verificador da chave não confere.");
   return clean;
 }
 

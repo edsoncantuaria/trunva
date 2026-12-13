@@ -29,19 +29,19 @@ try {
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: "capturas/landing-1440.png" });
-  await page.getByRole("button", { name: "Eu entro", exact: true }).first().click();
-  await page.getByLabel("Meu e-mail").fill("capturas@trunva.example.com");
-  await page.getByLabel("Minha senha").fill("trunva-exemplo-2026");
-  await page.getByRole("button", { name: "Eu entro", exact: true }).last().click();
-  await page.getByRole("heading", { name: /Minhas viagens/ }).waitFor();
+  await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
+  await page.getByLabel("E-mail").fill("capturas@trunva.example.com");
+  await page.getByLabel("Senha").fill("trunva-exemplo-2026");
+  await page.getByRole("button", { name: "Entrar", exact: true }).last().click();
+  await page.getByRole("heading", { name: /Viagens/ }).waitFor();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "capturas/viagens-1440.png" });
   for (const [nav, file] of [
-    ["Meus veículos", "veiculos"],
-    ["Meus motoristas", "motoristas"],
-    ["Meus documentos fiscais", "fiscal"],
-    ["Meu financeiro", "financeiro"],
-    ["Meu relatório", "relatorio"],
+    ["Veículos", "veiculos"],
+    ["Motoristas", "motoristas"],
+    ["Documentos fiscais", "fiscal"],
+    ["Financeiro", "financeiro"],
+    ["Relatório", "relatorio"],
   ]) {
     await page.getByRole("button", { name: nav }).first().click();
     await page.waitForTimeout(400);
@@ -58,7 +58,7 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: "capturas/veiculos-768.png" });
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByRole("button", { name: "Minhas viagens" }).first().click();
+  await page.getByRole("button", { name: "Viagens" }).first().click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: "capturas/viagens-1366.png" });
   await browser.close();

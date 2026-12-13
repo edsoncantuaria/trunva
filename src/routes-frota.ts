@@ -87,11 +87,11 @@ export function registerFrota(app: Hono, ctx: Context) {
     if (count.n >= planOf(me.plan).maxVehicles)
       throw new HttpError(
         403,
-        `Meu plano ${planOf(me.plan).name} comporta ${planOf(me.plan).maxVehicles} veículos. Eu amplio no meu plano.`,
+        `O plano ${planOf(me.plan).name} comporta ${planOf(me.plan).maxVehicles} veículos. Amplie o plano para cadastrar mais.`,
       );
     const plate = normalizePlate(input.plate);
     if (db.get("SELECT id FROM vehicles WHERE firm_id = ? AND plate = ?", me.firmId, plate))
-      throw new HttpError(409, "Já tenho um veículo com essa placa.");
+      throw new HttpError(409, "Já existe veículo com essa placa.");
     const vehicleId = id("vei");
     db.run(
       `INSERT INTO vehicles (id, firm_id, plate, brand, model, year, type, capacity_kg,
@@ -129,7 +129,7 @@ export function registerFrota(app: Hono, ctx: Context) {
       plate,
       param(c),
     );
-    if (dup) throw new HttpError(409, "Já tenho outro veículo com essa placa.");
+    if (dup) throw new HttpError(409, "Já existe outro veículo com essa placa.");
     db.run(
       `UPDATE vehicles SET plate=?, brand=?, model=?, year=?, type=?, capacity_kg=?,
        capacity_m3=?, photo=?, odometer_km=?, status=?, licensing_due=?, insurance_due=?,
@@ -157,10 +157,7 @@ export function registerFrota(app: Hono, ctx: Context) {
     const me = auth(c);
     own("vehicles", param(c), me.firmId);
     if (db.get("SELECT id FROM trips WHERE vehicle_id = ?", param(c)))
-      throw new HttpError(
-        409,
-        "Esse veículo já tem viagem; eu marco como inativo em vez de apagar.",
-      );
+      throw new HttpError(409, "Esse veículo já tem viagem; marque como inativo em vez de apagar.");
     db.tx(() => {
       db.run("DELETE FROM maintenances WHERE vehicle_id = ?", param(c));
       db.run("DELETE FROM vehicles WHERE id = ?", param(c));
@@ -297,7 +294,7 @@ export function registerFrota(app: Hono, ctx: Context) {
     const me = auth(c);
     own("drivers", param(c), me.firmId);
     if (db.get("SELECT id FROM trips WHERE driver_id = ?", param(c)))
-      throw new HttpError(409, "Esse motorista já tem viagem; eu desativo em vez de apagar.");
+      throw new HttpError(409, "Esse motorista já tem viagem; desative em vez de apagar.");
     db.run("DELETE FROM drivers WHERE id = ?", param(c));
     return c.json({ ok: true });
   });
@@ -361,7 +358,7 @@ export function registerFrota(app: Hono, ctx: Context) {
     const me = auth(c);
     own("clients", param(c), me.firmId);
     if (db.get("SELECT id FROM loads WHERE client_id = ?", param(c)))
-      throw new HttpError(409, "Esse cliente já tem carga; eu desativo em vez de apagar.");
+      throw new HttpError(409, "Esse cliente já tem carga; desative em vez de apagar.");
     db.run("DELETE FROM clients WHERE id = ?", param(c));
     return c.json({ ok: true });
   });

@@ -33,16 +33,16 @@ export const token = () => randomBytes(32).toString("base64url");
 export function validatePhoto(photo: string): string {
   if (!photo) return "";
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(photo);
-  if (!match) throw new HttpError(400, "Eu aceito foto em PNG, JPEG ou WebP.");
+  if (!match) throw new HttpError(400, "Foto aceita em PNG, JPEG ou WebP.");
   if (match[2].length > 1_400_000)
-    throw new HttpError(400, "Minha foto precisa ter no máximo cerca de 1 MB.");
+    throw new HttpError(400, "A foto precisa ter no máximo cerca de 1 MB.");
   return photo;
 }
 export function validateAttachment(data: string, name: string): void {
   if (!data && !name) return;
-  if (!name.trim()) throw new HttpError(400, "Eu preciso do nome do anexo.");
+  if (!name.trim()) throw new HttpError(400, "Informe o nome do anexo.");
   if (!/^data:(image\/(png|jpeg|webp)|application\/pdf);base64,/.test(data))
-    throw new HttpError(400, "Eu aceito anexo em PDF, PNG, JPEG ou WebP.");
+    throw new HttpError(400, "Anexo aceito em PDF, PNG, JPEG ou WebP.");
   if (data.length > 2_800_000)
-    throw new HttpError(400, "Meu anexo precisa ter no máximo cerca de 2 MB.");
+    throw new HttpError(400, "O anexo precisa ter no máximo cerca de 2 MB.");
 }

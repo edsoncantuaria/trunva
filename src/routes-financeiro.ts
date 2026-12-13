@@ -228,7 +228,7 @@ export function registerFinanceiro(app: Hono, ctx: Context) {
       param(c),
     )!;
     if (row.paidCents + input.amountCents > row.amountCents)
-      throw new HttpError(400, "Eu não recebo mais do que o frete em aberto.");
+      throw new HttpError(400, "Recebimento maior do que o frete em aberto não é aceito.");
     db.run(
       "UPDATE freight_charges SET paid_cents=paid_cents+?, paid_at=? WHERE id=?",
       input.amountCents,

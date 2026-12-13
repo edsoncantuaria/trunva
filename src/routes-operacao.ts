@@ -96,7 +96,7 @@ export function registerOperacao(app: Hono, ctx: Context) {
     const me = auth(c);
     own("loads", param(c), me.firmId);
     if (db.get("SELECT load_id FROM trip_loads WHERE load_id = ?", param(c)))
-      throw new HttpError(409, "Essa carga já está numa viagem; eu cancelo em vez de apagar.");
+      throw new HttpError(409, "Essa carga já está numa viagem; cancele em vez de apagar.");
     db.run("DELETE FROM loads WHERE id = ?", param(c));
     return c.json({ ok: true });
   });
@@ -165,14 +165,14 @@ export function registerOperacao(app: Hono, ctx: Context) {
       input.vehicleId,
     )!;
     if (vehicle.status === "manutencao" || vehicle.status === "inativo")
-      throw new HttpError(409, "Esse veículo está em manutenção ou inativo; eu escolho outro.");
+      throw new HttpError(409, "Esse veículo está em manutenção ou inativo; escolha outro.");
     const driver = db.get<{ cnhDue: string; active: number }>(
       "SELECT cnh_due AS cnhDue, active FROM drivers WHERE id = ?",
       input.driverId,
     )!;
     if (!driver.active) throw new HttpError(409, "Esse motorista está inativo.");
     if (driver.cnhDue && driver.cnhDue < todaySP(now()))
-      throw new HttpError(409, "A CNH desse motorista está vencida; eu não escalo ele.");
+      throw new HttpError(409, "A CNH desse motorista está vencida; ele não pode ser escalado.");
     let weight = 0;
     for (const loadId of input.loadIds) {
       own("loads", loadId, me.firmId);
@@ -221,7 +221,7 @@ export function registerOperacao(app: Hono, ctx: Context) {
         tripId,
         "status",
         "planejada",
-        "Eu planejei a viagem.",
+        "Viagem planejada.",
         nowIso(),
       );
     });
@@ -246,9 +246,9 @@ export function registerOperacao(app: Hono, ctx: Context) {
     )!;
     assertTripTransition(trip.status, input.status);
     if (input.status === "ocorrencia" && !input.description)
-      throw new HttpError(400, "Eu descrevo a ocorrência para registrar.");
+      throw new HttpError(400, "Descreva a ocorrência para registrar.");
     if (input.status === "entregue" && !input.receiverName)
-      throw new HttpError(400, "Eu registro quem recebeu a carga na entrega.");
+      throw new HttpError(400, "Informe quem recebeu a carga na entrega.");
     const kind =
       input.status === "ocorrencia"
         ? "ocorrencia"
@@ -354,7 +354,7 @@ export function registerOperacao(app: Hono, ctx: Context) {
     if (!fiscalEnv.providerUrl)
       throw new HttpError(
         503,
-        "Minha emissão oficial não está configurada: defina FISCAL_PROVIDER_URL (e FISCAL_PROVIDER_TOKEN) do meu provedor de CT-e/MDF-e. Sem provedor eu só registro o documento, nunca finjo autorização.",
+        "Emissão oficial não configurada: defina FISCAL_PROVIDER_URL (e FISCAL_PROVIDER_TOKEN) do provedor de CT-e/MDF-e. Sem provedor, o documento é só registrado, sem fingir autorização.",
       );
     const doc = db.get<Record<string, unknown>>(
       `SELECT id, trip_id AS tripId, kind, access_key AS accessKey, number, series, issuer,
@@ -373,14 +373,14 @@ export function registerOperacao(app: Hono, ctx: Context) {
       body: JSON.stringify(doc),
     });
     if (!res.ok)
-      throw new HttpError(502, `Meu provedor fiscal respondeu ${res.status}; nada foi autorizado.`);
+      throw new HttpError(502, `O provedor fiscal respondeu ${res.status}; nada foi autorizado.`);
     const data = (await res.json().catch(() => ({}))) as {
       protocol?: string;
       accessKey?: string;
       status?: string;
     };
     if (!data.protocol)
-      throw new HttpError(502, "Meu provedor fiscal não devolveu protocolo; nada foi autorizado.");
+      throw new HttpError(502, "O provedor fiscal não devolveu protocolo; nada foi autorizado.");
     db.run(
       "UPDATE fiscal_docs SET status='autorizada', protocol=?, access_key=? WHERE id=?",
       data.protocol,
@@ -398,7 +398,7 @@ export function registerOperacao(app: Hono, ctx: Context) {
       param(c),
     )!;
     if (doc.status === "autorizada")
-      throw new HttpError(409, "Documento autorizado eu não apago; cancelo pelo provedor.");
+      throw new HttpError(409, "Documento autorizado não pode ser apagado; cancele pelo provedor.");
     db.run("DELETE FROM fiscal_docs WHERE id = ?", param(c));
     return c.json({ ok: true });
   });

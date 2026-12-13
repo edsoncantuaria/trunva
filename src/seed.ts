@@ -279,7 +279,7 @@ export function seedDemo(db: Db, reset = false) {
     loads["Paletes de embalagens"],
   );
   for (const [status, desc] of [
-    ["planejada", "Eu planejei a viagem."],
+    ["planejada", "Viagem planejada."],
     ["carregando", "Carga conferida e lacrada no galpão 2."],
     ["em_transito", "Saí do centro de distribuição."],
   ] as const)
@@ -359,7 +359,7 @@ export function seedDemo(db: Db, reset = false) {
     trip3,
     "status",
     "planejada",
-    "Eu planejei a viagem.",
+    "Viagem planejada.",
     nowIso(),
   );
 
