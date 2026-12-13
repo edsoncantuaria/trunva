@@ -2,13 +2,33 @@ import { useState } from "preact/hooks";
 import { del, formatDate, money, num, post, put, str, type Row } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
-import { Chip, ConfirmModal, FormModal, Info, Thumb, type FormValues } from "./ui";
+import {
+  ActionMenu,
+  Chip,
+  ConfirmModal,
+  Drawer,
+  EmptyState,
+  FilterBar,
+  FormModal,
+  Info,
+  RouteBar,
+  RouteProgress,
+  Tabs,
+  Thumb,
+  type FormValues,
+} from "./ui";
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 export interface ViewProps {
   lang: Lang;
   data: Record<string, Row[] | Row>;
   refresh: () => Promise<void>;
-  notify: (message: string) => void;
+  notify: (message: string, action?: ToastAction) => void;
+  navigate: (view: string) => void;
 }
 const rows = (data: ViewProps["data"], key: string) => (data[key] as Row[]) ?? [];
 
@@ -21,15 +41,49 @@ const NEXT: Record<string, string[]> = {
   cancelada: [],
 };
 
-export function TripsView({ lang, data, refresh, notify }: ViewProps) {
+const ACTIVE_STATUSES = new Set(["planejada", "carregando", "em_transito", "ocorrencia"]);
+
+export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) {
   const t = translator(lang);
   const trips = rows(data, "trips");
   const [selectedId, setSelectedId] = useState("");
+  const [detailTab, setDetailTab] = useState<"operation" | "finance">("operation");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [statusFor, setStatusFor] = useState<Row | null>(null);
-  const selected = trips.find((trip) => str(trip, "id") === selectedId) ?? trips[0];
+
   const dashboard = (data.dashboard ?? {}) as Row;
   const alerts = (dashboard.alerts as Row[] | undefined) ?? [];
+  const expiredCount = alerts.filter(
+    (a) => str(a, "state") === "vencida" || str(a, "state") === "vencido",
+  ).length;
+
+  const q = search.trim().toLowerCase();
+  const filteredTrips = trips.filter((trip) => {
+    const st = str(trip, "status");
+    if (statusFilter === "active" && !ACTIVE_STATUSES.has(st)) return false;
+    if (statusFilter === "ocorrencia" && st !== "ocorrencia") return false;
+    if (statusFilter === "entregue" && st !== "entregue") return false;
+    if (!q) return true;
+    const hay =
+      `${str(trip, "origin")} ${str(trip, "destination")} ${str(trip, "plate")} ${str(trip, "driverName")}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  const activeCount = trips.filter((trip) => ACTIVE_STATUSES.has(str(trip, "status"))).length;
+  const incidentCount = trips.filter((trip) => str(trip, "status") === "ocorrencia").length;
+  const deliveredCount = trips.filter((trip) => str(trip, "status") === "entregue").length;
+
+  const selected =
+    filteredTrips.find((trip) => str(trip, "id") === selectedId) ?? filteredTrips[0] ?? null;
+
+  const selectedIdStr = selected ? str(selected, "id") : "";
+  const selectedCosts = rows(data, "tripCosts").filter((c) => str(c, "tripId") === selectedIdStr);
+  const selectedCharges = rows(data, "freightCharges").filter(
+    (c) => str(c, "tripId") === selectedIdStr,
+  );
 
   return (
     <section>
@@ -41,158 +95,283 @@ export function TripsView({ lang, data, refresh, notify }: ViewProps) {
           {t("newTrip")}
         </button>
       </div>
-      <div class="summary-strip" aria-label="Resumo">
-        <span>
-          <strong>{num(dashboard, "vehicles")}</strong> {t("summaryVehicles")}
-        </span>
-        <span>
-          <strong>{num(dashboard, "drivers")}</strong> {t("summaryDrivers")}
-        </span>
-        <span>
-          <strong>{num(dashboard, "pendingLoads")}</strong> {t("summaryLoads")}
-        </span>
-        <span>
-          <strong>{num(dashboard, "activeTrips")}</strong> {t("summaryTrips")}
-        </span>
-      </div>
+
       {alerts.length > 0 && (
-        <div class="alert-strip">
-          <strong>{t("alerts")}</strong>
-          {alerts.slice(0, 4).map((alert, i) => (
-            <span key={i} class="alert-item">
-              {str(alert, "label")} · {formatDate(str(alert, "due"), lang)}{" "}
-              <Chip lang={lang} status={str(alert, "state")} />
-            </span>
-          ))}
-          <button
-            type="button"
-            class="btn ghost small"
-            onClick={async () => {
-              try {
-                const out = await post<{ sent: number }>("/api/reminders/send", {});
-                notify(`${out.sent}`);
-              } catch (err) {
-                notify(err instanceof Error ? err.message : String(err));
-              }
-            }}
-          >
-            {t("sendReminders")}
-          </button>
+        <div
+          class={expiredCount > 0 ? "alert-banner bad" : "alert-banner"}
+          role="region"
+          aria-label={t("alerts")}
+        >
+          <span class="alert-banner-text">
+            <strong>
+              {alerts.length} {t("alertsSummary")}
+            </strong>
+            {expiredCount > 0 && (
+              <span class="muted small tabular">
+                · {expiredCount} {t("alertsExpired")}
+              </span>
+            )}
+          </span>
+          <span class="alert-banner-actions">
+            <button type="button" class="btn ghost small" onClick={() => setAlertsOpen(true)}>
+              {t("viewAlerts")}
+            </button>
+          </span>
         </div>
       )}
+
+      <FilterBar
+        search={search}
+        onSearch={setSearch}
+        placeholder={t("search")}
+        activeChip={statusFilter}
+        onChip={setStatusFilter}
+        chips={[
+          { key: "all", label: t("all"), count: trips.length },
+          { key: "active", label: t("inProgress"), count: activeCount },
+          {
+            key: "ocorrencia",
+            label: t("incidents"),
+            count: incidentCount,
+            tone: incidentCount > 0 ? "bad" : undefined,
+          },
+          { key: "entregue", label: t("deliveredCount"), count: deliveredCount },
+        ]}
+      />
+
       <div class="split">
         <div class="split-list" role="list" aria-label={t("navTrips")}>
-          {trips.length === 0 && <p class="empty">{t("empty")}</p>}
-          {trips.map((trip) => (
-            <button
-              type="button"
-              key={str(trip, "id")}
-              role="listitem"
-              class={
-                selected && str(selected, "id") === str(trip, "id") ? "trip-row active" : "trip-row"
-              }
-              onClick={() => setSelectedId(str(trip, "id"))}
-            >
-              <Thumb photo={str(trip, "vehiclePhoto")} name={str(trip, "plate")} />
-              <span class="trip-row-main">
-                <strong>
-                  {str(trip, "origin")} → {str(trip, "destination")}
-                </strong>
-                <small>
-                  {str(trip, "plate")} · {str(trip, "driverName")} ·{" "}
-                  {formatDate(str(trip, "departureAt"), lang)}
-                </small>
-              </span>
-              <span class="trip-row-side">
-                <Chip lang={lang} status={str(trip, "status")} />
-                <small class="tabular">{money(num(trip, "freightCents"), lang)}</small>
-              </span>
-            </button>
-          ))}
+          {trips.length === 0 ? (
+            <EmptyState
+              message={t("empty")}
+              actionLabel={t("newTrip")}
+              onAction={() => setCreating(true)}
+            />
+          ) : filteredTrips.length === 0 ? (
+            <EmptyState
+              message={t("noResults")}
+              actionLabel={t("clearFilters")}
+              onAction={() => {
+                setSearch("");
+                setStatusFilter("all");
+              }}
+            />
+          ) : (
+            filteredTrips.map((trip) => (
+              <button
+                type="button"
+                key={str(trip, "id")}
+                role="listitem"
+                class={
+                  selected && str(selected, "id") === str(trip, "id")
+                    ? "trip-row active"
+                    : "trip-row"
+                }
+                onClick={() => setSelectedId(str(trip, "id"))}
+              >
+                <Thumb photo={str(trip, "vehiclePhoto")} name={str(trip, "plate")} />
+                <span class="trip-row-main">
+                  <strong>
+                    {str(trip, "origin")} → {str(trip, "destination")}
+                  </strong>
+                  <small>
+                    {str(trip, "plate")} · {str(trip, "driverName")}
+                  </small>
+                  <RouteBar status={str(trip, "status")} />
+                </span>
+                <span class="trip-row-side">
+                  <Chip lang={lang} status={str(trip, "status")} />
+                </span>
+              </button>
+            ))
+          )}
         </div>
+
         <div class="split-detail">
           {!selected ? (
             <p class="empty">{t("selectTrip")}</p>
           ) : (
             <>
-              <div class="detail-head">
-                <div>
-                  <h2>
-                    {str(selected, "origin")} → {str(selected, "destination")}
-                  </h2>
-                  <p class="muted">
-                    {str(selected, "plate")} · {str(selected, "driverName")} ·{" "}
-                    {num(selected, "distanceKm")} km · {num(selected, "weightKg")} kg
-                  </p>
-                </div>
-                <Chip lang={lang} status={str(selected, "status")} />
-              </div>
-              <dl class="detail-grid">
-                <div>
-                  <dt>{t("departure")}</dt>
-                  <dd>{formatDate(str(selected, "departureAt"), lang)}</dd>
-                </div>
-                <div>
-                  <dt>{t("promised")}</dt>
-                  <dd>{formatDate(str(selected, "promisedAt"), lang)}</dd>
-                </div>
-                <div>
-                  <dt>{t("freight")}</dt>
-                  <dd class="tabular">{money(num(selected, "freightCents"), lang)}</dd>
-                </div>
-                <div>
-                  <dt>{t("costs")}</dt>
-                  <dd class="tabular">{money(num(selected, "costsCents"), lang)}</dd>
-                </div>
-                <div>
-                  <dt>
-                    {t("margin")} <Info text={t("infoMargin")} />
-                  </dt>
-                  <dd class="tabular">{money(num(selected, "marginCents"), lang)}</dd>
-                </div>
-              </dl>
-              <h3>{t("loadsInTrip")}</h3>
-              <ul class="plain-list">
-                {((selected.loads as Row[]) ?? []).map((load) => (
-                  <li key={str(load, "id")}>
-                    {str(load, "description")} · {str(load, "clientName")} · {num(load, "weightKg")}{" "}
-                    kg <Chip lang={lang} status={str(load, "status")} />
-                  </li>
-                ))}
-                {((selected.loads as Row[]) ?? []).length === 0 && (
-                  <li class="muted">{t("empty")}</li>
-                )}
-              </ul>
-              <h3>{t("timeline")}</h3>
-              <ol class="timeline">
-                {((selected.events as Row[]) ?? []).map((event) => (
-                  <li key={str(event, "id")}>
-                    <span class="timeline-dot" aria-hidden="true" />
-                    <div>
-                      <strong>{statusLabel(lang, str(event, "status"))}</strong>
-                      <span class="muted"> · {formatDate(str(event, "createdAt"), lang)}</span>
-                      {str(event, "description") && <p>{str(event, "description")}</p>}
-                      {str(event, "receiverName") && (
-                        <p class="muted">
-                          {t("receiver")}: {str(event, "receiverName")}
-                        </p>
-                      )}
-                      {str(event, "photo") && (
-                        <img class="event-photo" src={str(event, "photo")} alt="" />
-                      )}
+              <Tabs
+                label={t("navTrips")}
+                value={detailTab}
+                onChange={(k) => setDetailTab(k as "operation" | "finance")}
+                items={[
+                  { key: "operation", label: t("tabOperation") },
+                  { key: "finance", label: t("tabFinance") },
+                ]}
+              />
+
+              {detailTab === "operation" ? (
+                <>
+                  <RouteProgress
+                    lang={lang}
+                    origin={str(selected, "origin")}
+                    destination={str(selected, "destination")}
+                    status={str(selected, "status")}
+                    departure={formatDate(str(selected, "departureAt"), lang)}
+                    promised={formatDate(str(selected, "promisedAt"), lang)}
+                    delivered={formatDate(str(selected, "deliveredAt"), lang)}
+                    distanceKm={num(selected, "distanceKm")}
+                    weightKg={num(selected, "weightKg")}
+                  />
+
+                  <h3>{t("loadsInTrip")}</h3>
+                  <ul class="plain-list">
+                    {((selected.loads as Row[]) ?? []).map((load) => (
+                      <li key={str(load, "id")}>
+                        {str(load, "description")} · {str(load, "clientName")} ·{" "}
+                        {num(load, "weightKg")} kg <Chip lang={lang} status={str(load, "status")} />
+                      </li>
+                    ))}
+                    {((selected.loads as Row[]) ?? []).length === 0 && (
+                      <li class="muted">{t("empty")}</li>
+                    )}
+                  </ul>
+
+                  <h3>{t("timeline")}</h3>
+                  <ol class="timeline">
+                    {((selected.events as Row[]) ?? []).map((event) => (
+                      <li key={str(event, "id")}>
+                        <span class="timeline-dot" aria-hidden="true" />
+                        <div>
+                          <strong>{statusLabel(lang, str(event, "status"))}</strong>
+                          <span class="muted"> · {formatDate(str(event, "createdAt"), lang)}</span>
+                          {str(event, "description") && <p>{str(event, "description")}</p>}
+                          {str(event, "receiverName") && (
+                            <p class="muted">
+                              {t("receiver")}: {str(event, "receiverName")}
+                            </p>
+                          )}
+                          {str(event, "photo") && (
+                            <img class="event-photo" src={str(event, "photo")} alt="" />
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  {(NEXT[str(selected, "status")] ?? []).length > 0 && (
+                    <div class="detail-actions">
+                      <button type="button" class="btn" onClick={() => setStatusFor(selected)}>
+                        {t("advance")}
+                      </button>
                     </div>
-                  </li>
-                ))}
-              </ol>
-              {(NEXT[str(selected, "status")] ?? []).length > 0 && (
-                <button type="button" class="btn primary" onClick={() => setStatusFor(selected)}>
-                  {t("advance")}
-                </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <dl class="detail-grid">
+                    <div>
+                      <dt>{t("freight")}</dt>
+                      <dd class="tabular">{money(num(selected, "freightCents"), lang)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("costs")}</dt>
+                      <dd class="tabular">{money(num(selected, "costsCents"), lang)}</dd>
+                    </div>
+                    <div>
+                      <dt>
+                        {t("margin")} <Info text={t("infoMargin")} />
+                      </dt>
+                      <dd class="tabular">{money(num(selected, "marginCents"), lang)}</dd>
+                    </div>
+                  </dl>
+
+                  <h3>{t("tripCharges")}</h3>
+                  <ul class="plain-list">
+                    {selectedCharges.map((charge) => (
+                      <li key={str(charge, "id")}>
+                        {str(charge, "clientName")} ·{" "}
+                        <span class="tabular">{money(num(charge, "amountCents"), lang)}</span> ·{" "}
+                        {formatDate(str(charge, "dueDate"), lang)}{" "}
+                        <Chip lang={lang} status={str(charge, "status")} />
+                      </li>
+                    ))}
+                    {selectedCharges.length === 0 && <li class="muted">{t("noTripFinance")}</li>}
+                  </ul>
+
+                  <h3>{t("tripCostsShort")}</h3>
+                  <ul class="plain-list">
+                    {selectedCosts.map((cost) => (
+                      <li key={str(cost, "id")}>
+                        {statusLabel(lang, str(cost, "kind"))} · {str(cost, "description") || "—"} ·{" "}
+                        <span class="tabular">{money(num(cost, "amountCents"), lang)}</span>
+                      </li>
+                    ))}
+                    {selectedCosts.length === 0 && <li class="muted">{t("empty")}</li>}
+                  </ul>
+
+                  <div class="detail-actions">
+                    <button
+                      type="button"
+                      class="btn ghost small"
+                      onClick={() => navigate("finance")}
+                    >
+                      {t("navFinance")}
+                    </button>
+                  </div>
+                </>
               )}
             </>
           )}
         </div>
       </div>
+
+      {alertsOpen && (
+        <Drawer title={t("alerts")} closeLabel={t("close")} onClose={() => setAlertsOpen(false)}>
+          <ul class="drawer-list">
+            {alerts.map((alert, i) => (
+              <li key={i}>
+                <span>
+                  <strong>{str(alert, "label")}</strong>
+                  <br />
+                  <span class="muted small tabular">{formatDate(str(alert, "due"), lang)}</span>
+                </span>
+                <Chip lang={lang} status={str(alert, "state")} />
+              </li>
+            ))}
+          </ul>
+          <div class="drawer-actions">
+            <button
+              type="button"
+              class="btn primary"
+              onClick={async () => {
+                try {
+                  const out = await post<{ sent: number }>("/api/reminders/send", {});
+                  notify(`${t("remindersSent")}: ${out.sent}`);
+                  setAlertsOpen(false);
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : String(err));
+                }
+              }}
+            >
+              {t("sendReminders")}
+            </button>
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                setAlertsOpen(false);
+                navigate("vehicles");
+              }}
+            >
+              {t("goToVehicles")}
+            </button>
+            <button
+              type="button"
+              class="btn ghost"
+              onClick={() => {
+                setAlertsOpen(false);
+                navigate("drivers");
+              }}
+            >
+              {t("goToDrivers")}
+            </button>
+          </div>
+        </Drawer>
+      )}
+
       {creating && (
         <FormModal
           lang={lang}
@@ -247,9 +426,14 @@ export function TripsView({ lang, data, refresh, notify }: ViewProps) {
             const { loadId, ...rest } = values;
             await post("/api/trips", { ...rest, loadIds: loadId ? [String(loadId)] : [] });
             await refresh();
+            notify(t("tripCreated"), {
+              label: t("navFinance"),
+              onClick: () => navigate("finance"),
+            });
           }}
         />
       )}
+
       {statusFor && (
         <FormModal
           lang={lang}
@@ -273,6 +457,7 @@ export function TripsView({ lang, data, refresh, notify }: ViewProps) {
           onSubmit={async (values: FormValues) => {
             await post(`/api/trips/${str(statusFor, "id")}/status`, values);
             await refresh();
+            notify(t("statusUpdated"));
           }}
         />
       )}
@@ -280,11 +465,24 @@ export function TripsView({ lang, data, refresh, notify }: ViewProps) {
   );
 }
 
-export function LoadsView({ lang, data, refresh }: ViewProps) {
+export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) {
   const t = translator(lang);
+  const loads = rows(data, "loads");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [editing, setEditing] = useState<Row | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
+
+  const q = search.trim().toLowerCase();
+  const filtered = loads.filter((load) => {
+    if (statusFilter !== "all" && str(load, "status") !== statusFilter) return false;
+    if (!q) return true;
+    const hay =
+      `${str(load, "description")} ${str(load, "clientName")} ${str(load, "origin")} ${str(load, "destination")}`.toLowerCase();
+    return hay.includes(q);
+  });
+
   const fields = [
     {
       key: "clientId",
@@ -311,6 +509,7 @@ export function LoadsView({ lang, data, refresh }: ViewProps) {
     { key: "photo", label: t("photo"), type: "photo" as const },
     { key: "notes", label: t("notes"), type: "textarea" as const },
   ];
+
   return (
     <section>
       <div class="page-head">
@@ -319,58 +518,96 @@ export function LoadsView({ lang, data, refresh }: ViewProps) {
           {t("newLoad")}
         </button>
       </div>
+      <FilterBar
+        search={search}
+        onSearch={setSearch}
+        placeholder={t("search")}
+        activeChip={statusFilter}
+        onChip={setStatusFilter}
+        chips={[
+          { key: "all", label: t("all"), count: loads.length },
+          {
+            key: "pendente",
+            label: statusLabel(lang, "pendente"),
+            count: loads.filter((l) => str(l, "status") === "pendente").length,
+          },
+          {
+            key: "alocada",
+            label: statusLabel(lang, "alocada"),
+            count: loads.filter((l) => str(l, "status") === "alocada").length,
+          },
+          {
+            key: "entregue",
+            label: statusLabel(lang, "entregue"),
+            count: loads.filter((l) => str(l, "status") === "entregue").length,
+          },
+        ]}
+      />
       <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>{t("description")}</th>
-              <th>{t("client")}</th>
-              <th>
-                {t("origin")} → {t("destination")}
-              </th>
-              <th class="num">{t("weight")}</th>
-              <th class="num">{t("cargoValue")}</th>
-              <th>{t("deadline")}</th>
-              <th>{t("status")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows(data, "loads").map((load) => (
-              <tr key={str(load, "id")}>
-                <td>
-                  <span class="cell-with-thumb">
-                    <Thumb photo={str(load, "photo")} name={str(load, "description")} />
-                    {str(load, "description")}
-                  </span>
-                </td>
-                <td>{str(load, "clientName")}</td>
-                <td>
-                  {str(load, "origin")} → {str(load, "destination")}
-                </td>
-                <td class="num tabular">{num(load, "weightKg")}</td>
-                <td class="num tabular">{money(num(load, "valueCents"), lang)}</td>
-                <td>{formatDate(str(load, "deadline"), lang)}</td>
-                <td>
-                  <Chip lang={lang} status={str(load, "status")} />
-                </td>
-                <td class="row-actions">
-                  <button type="button" class="btn ghost small" onClick={() => setEditing(load)}>
-                    {t("edit")}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn ghost small danger"
-                    onClick={() => setRemoving(load)}
-                  >
-                    {t("remove")}
-                  </button>
-                </td>
+        {loads.length === 0 ? (
+          <EmptyState
+            message={t("empty")}
+            actionLabel={t("newLoad")}
+            onAction={() => setCreating(true)}
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            message={t("noResults")}
+            actionLabel={t("clearFilters")}
+            onAction={() => {
+              setSearch("");
+              setStatusFilter("all");
+            }}
+          />
+        ) : (
+          <table class="table">
+            <thead>
+              <tr>
+                <th>{t("description")}</th>
+                <th>{t("client")}</th>
+                <th>
+                  {t("origin")} → {t("destination")}
+                </th>
+                <th class="num">{t("weight")}</th>
+                <th class="num">{t("cargoValue")}</th>
+                <th>{t("deadline")}</th>
+                <th>{t("status")}</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows(data, "loads").length === 0 && <p class="empty">{t("empty")}</p>}
+            </thead>
+            <tbody>
+              {filtered.map((load) => (
+                <tr key={str(load, "id")}>
+                  <td>
+                    <span class="cell-with-thumb">
+                      <Thumb photo={str(load, "photo")} name={str(load, "description")} />
+                      {str(load, "description")}
+                    </span>
+                  </td>
+                  <td>{str(load, "clientName")}</td>
+                  <td>
+                    {str(load, "origin")} → {str(load, "destination")}
+                  </td>
+                  <td class="num tabular">{num(load, "weightKg")}</td>
+                  <td class="num tabular">{money(num(load, "valueCents"), lang)}</td>
+                  <td>{formatDate(str(load, "deadline"), lang)}</td>
+                  <td>
+                    <Chip lang={lang} status={str(load, "status")} />
+                  </td>
+                  <td class="row-actions">
+                    <ActionMenu
+                      label={t("actions")}
+                      items={[
+                        { label: t("edit"), onClick: () => setEditing(load) },
+                        { label: t("remove"), danger: true, onClick: () => setRemoving(load) },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {(creating || editing) && (
         <FormModal
@@ -388,9 +625,18 @@ export function LoadsView({ lang, data, refresh }: ViewProps) {
             setEditing(null);
           }}
           onSubmit={async (values) => {
-            if (editing) await put(`/api/loads/${str(editing, "id")}`, values);
-            else await post("/api/loads", values);
-            await refresh();
+            if (editing) {
+              await put(`/api/loads/${str(editing, "id")}`, values);
+              await refresh();
+              notify(t("saved"));
+            } else {
+              await post("/api/loads", values);
+              await refresh();
+              notify(t("loadCreated"), {
+                label: t("newTrip"),
+                onClick: () => navigate("trips"),
+              });
+            }
           }}
         />
       )}
@@ -401,6 +647,7 @@ export function LoadsView({ lang, data, refresh }: ViewProps) {
           onConfirm={async () => {
             await del(`/api/loads/${str(removing, "id")}`);
             await refresh();
+            notify(t("removed"));
           }}
         />
       )}

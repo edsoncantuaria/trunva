@@ -5,7 +5,7 @@ import { Chip, FormModal, Thumb } from "./ui";
 import { ChargeResult } from "./views-gestao";
 import type { ViewProps } from "./views-operacao";
 
-export function PlanView({ lang, data, refresh }: ViewProps) {
+export function PlanView({ lang, data, refresh, notify }: ViewProps) {
   const t = translator(lang);
   const me = (data.me ?? {}) as Row;
   const usersData = (data.users ?? {}) as Row;
@@ -17,6 +17,9 @@ export function PlanView({ lang, data, refresh }: ViewProps) {
     <section>
       <div class="page-head">
         <h1>{t("navPlan")}</h1>
+        <button type="button" class="btn primary" onClick={() => setAddingUser(true)}>
+          {t("addUser")}
+        </button>
       </div>
       <p class="muted">
         {str(me, "firmName")} · {str(me, "name")} · {str(me, "email")} · {t("currentPlan")}:{" "}
@@ -37,18 +40,13 @@ export function PlanView({ lang, data, refresh }: ViewProps) {
               {num(plan, "maxVehicles")} {t("vehiclesUpTo")} · {num(plan, "maxUsers")}{" "}
               {t("usersUpTo")}
             </p>
-            <button type="button" class="btn primary" onClick={() => setPayingPlan(plan)}>
+            <button type="button" class="btn" onClick={() => setPayingPlan(plan)}>
               {t("choosePlan")}
             </button>
           </article>
         ))}
       </div>
-      <div class="page-head">
-        <h2 class="section-title">{t("users")}</h2>
-        <button type="button" class="btn ghost" onClick={() => setAddingUser(true)}>
-          {t("addUser")}
-        </button>
-      </div>
+      <h2 class="section-title">{t("users")}</h2>
       <div class="table-wrap">
         <table class="table">
           <thead>
@@ -131,11 +129,17 @@ export function PlanView({ lang, data, refresh }: ViewProps) {
           onSubmit={async (values) => {
             await post("/api/users", values);
             await refresh();
+            notify(t("saved"));
           }}
         />
       )}
       {chargeResult && (
-        <ChargeResult lang={lang} charge={chargeResult} onClose={() => setChargeResult(null)} />
+        <ChargeResult
+          lang={lang}
+          charge={chargeResult}
+          notify={notify}
+          onClose={() => setChargeResult(null)}
+        />
       )}
     </section>
   );
