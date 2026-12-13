@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { api, money, num, post, str, type Row } from "./api";
-import { LANGS, translator, type Lang } from "./i18n";
-import { Logo, Picker } from "./ui";
+import { translator, type Lang } from "./i18n";
+import { Logo } from "./ui";
+import { LanguagePicker } from "./language-picker";
 import { ClientsView, DriversView, VehiclesView } from "./views-frota";
 import { FinanceView, ReportView } from "./views-gestao";
 import { PlanView } from "./views-plano";
@@ -135,12 +136,7 @@ export default function App() {
   };
 
   const langPicker = (
-    <Picker
-      label="Idioma"
-      value={lang}
-      options={LANGS.map((l) => ({ value: l.key, label: l.label }))}
-      onChange={(value) => setLang(value as Lang)}
-    />
+    <LanguagePicker label="Idioma" value={lang} onChange={(value) => setLang(value as Lang)} />
   );
 
   if (screen !== "app") {

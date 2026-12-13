@@ -880,3 +880,86 @@ textarea:focus-visible {
     transition: none !important;
   }
 }
+
+/* Seletor de idioma com bandeiras (flag-icons 4x3, embutidas no repo) */
+.lang-picker {
+  position: relative;
+  display: inline-block;
+}
+.lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--border, #d9dee6);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.lang-btn:hover {
+  border-color: var(--muted, #8a94a6);
+}
+.lang-btn:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 1px;
+}
+.lang-flag {
+  width: 20px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  display: block;
+  flex: none;
+}
+.lang-chev {
+  color: var(--muted, #667085);
+  font-size: 10px;
+  line-height: 1;
+}
+.lang-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 118px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #d9dee6);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+}
+.lang-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.lang-opt:hover {
+  background: var(--bg, #f7f8fa);
+}
+.lang-opt.active {
+  background: var(--bg, #f7f8fa);
+  box-shadow: inset 2px 0 0 var(--accent, #2563eb);
+}
+.lang-opt .lang-check {
+  margin-left: auto;
+  color: var(--accent, #2563eb);
+  font-size: 12px;
+}
