@@ -661,33 +661,37 @@ export function ReportView({ lang }: ViewProps) {
 
       {report && (
         <>
-          <div class="summary-strip big">
+          <p class="report-summary muted small tabular">
             <span>
               {t("tripsCount")} <strong>{num(report, "trips")}</strong>
             </span>
+            <span aria-hidden="true">·</span>
             <span>
               {t("deliveredCount")} <strong>{num(report, "delivered")}</strong>
             </span>
+            <span aria-hidden="true">·</span>
             <span>
-              {t("freight")}{" "}
-              <strong class="tabular">{money(num(report, "freightCents"), lang)}</strong>
+              {t("freight")} <strong>{money(num(report, "freightCents"), lang)}</strong>
             </span>
+            <span aria-hidden="true">·</span>
             <span>
-              {t("costs")} <strong class="tabular">{money(num(report, "costsCents"), lang)}</strong>
+              {t("costs")} <strong>{money(num(report, "costsCents"), lang)}</strong>
             </span>
+            <span aria-hidden="true">·</span>
             <span>
               {t("margin")}{" "}
-              <strong class="tabular">
+              <strong>
                 {money(num(report, "marginCents"), lang)} ({num(report, "marginPercent")}%)
               </strong>
             </span>
+            <span aria-hidden="true">·</span>
             <span>
               {t("onTime")}{" "}
               <strong>
                 {report.onTimePercent === null ? "—" : `${num(report, "onTimePercent")}%`}
               </strong>
             </span>
-          </div>
+          </p>
           {groupTable(t("byVehicle"), (report.byVehicle as Row[]) ?? [])}
           {groupTable(t("byDriver"), (report.byDriver as Row[]) ?? [])}
         </>

@@ -91,26 +91,33 @@ export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) 
         <h1>
           {t("navTrips")} <Info text={t("infoTrips")} />
         </h1>
-        <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-          {t("newTrip")}
-        </button>
+        <div class="head-actions">
+          {alerts.length > 0 && expiredCount === 0 && (
+            <button
+              type="button"
+              class="btn ghost small alert-badge"
+              aria-label={`${t("viewAlerts")} (${alerts.length})`}
+              onClick={() => setAlertsOpen(true)}
+            >
+              <span class="dot" aria-hidden="true" />
+              <span class="tabular">{alerts.length}</span> {t("alertsBadge")}
+            </button>
+          )}
+          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+            {t("newTrip")}
+          </button>
+        </div>
       </div>
 
-      {alerts.length > 0 && (
-        <div
-          class={expiredCount > 0 ? "alert-banner bad" : "alert-banner"}
-          role="region"
-          aria-label={t("alerts")}
-        >
+      {expiredCount > 0 && (
+        <div class="alert-banner bad" role="region" aria-label={t("alerts")}>
           <span class="alert-banner-text">
             <strong>
               {alerts.length} {t("alertsSummary")}
             </strong>
-            {expiredCount > 0 && (
-              <span class="muted small tabular">
-                · {expiredCount} {t("alertsExpired")}
-              </span>
-            )}
+            <span class="muted small tabular">
+              · {expiredCount} {t("alertsExpired")}
+            </span>
           </span>
           <span class="alert-banner-actions">
             <button type="button" class="btn ghost small" onClick={() => setAlertsOpen(true)}>
@@ -376,6 +383,16 @@ export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) 
         <FormModal
           lang={lang}
           title={t("newTrip")}
+          steps={[
+            {
+              label: t("stepTrip"),
+              keys: ["vehicleId", "driverId", "origin", "destination", "departureAt", "promisedAt"],
+            },
+            {
+              label: t("stepLoadFreight"),
+              keys: ["distanceKm", "freightCents", "loadId", "notes"],
+            },
+          ]}
           initial={{
             vehicleId: str(rows(data, "vehicles")[0] ?? {}, "id"),
             driverId: str(rows(data, "drivers")[0] ?? {}, "id"),

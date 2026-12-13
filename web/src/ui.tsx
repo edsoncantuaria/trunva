@@ -234,11 +234,16 @@ export interface FieldSpec {
   required?: boolean;
   round?: boolean;
 }
+export interface FormStep {
+  label: string;
+  keys: string[];
+}
 export type FormValues = Record<string, string | number | boolean>;
 
 export function FormModal({
   title,
   fields,
+  steps,
   initial,
   lang,
   onClose,
@@ -246,12 +251,14 @@ export function FormModal({
 }: {
   title: string;
   fields: FieldSpec[];
+  steps?: FormStep[];
   initial: FormValues;
   lang: Lang;
   onClose: () => void;
   onSubmit: (values: FormValues) => Promise<void>;
 }) {
   const t = translator(lang);
+  const [step, setStep] = useState(0);
   const [values, setValues] = useState<FormValues>(() => {
     const seeded: FormValues = {};
     for (const field of fields) {
@@ -266,7 +273,28 @@ export function FormModal({
   const [busy, setBusy] = useState(false);
   const set = (key: string, value: string | number | boolean) =>
     setValues((prev) => ({ ...prev, [key]: value }));
+  const hasSteps = Boolean(steps && steps.length > 1);
+  const visibleFields =
+    hasSteps && steps ? fields.filter((field) => steps[step]?.keys.includes(field.key)) : fields;
+  const validateStep = (idx: number) => {
+    const keys = steps?.[idx]?.keys;
+    const stepFields = keys ? fields.filter((field) => keys.includes(field.key)) : fields;
+    for (const field of stepFields) {
+      if (field.required && !String(values[field.key] ?? "").trim()) {
+        setError(t("fillRequired"));
+        return false;
+      }
+    }
+    setError("");
+    return true;
+  };
   const submit = async () => {
+    for (const field of fields) {
+      if (field.required && !String(values[field.key] ?? "").trim()) {
+        setError(t("fillRequired"));
+        return;
+      }
+    }
     setBusy(true);
     setError("");
     try {
@@ -286,10 +314,33 @@ export function FormModal({
       setBusy(false);
     }
   };
+  const isLastStep = !hasSteps || !steps || step >= steps.length - 1;
   return (
     <Modal title={title} onClose={onClose}>
+      {hasSteps && steps && (
+        <div class="tabs modal-steps" role="tablist" aria-label={title}>
+          {steps.map((item, idx) => (
+            <button
+              type="button"
+              key={item.label}
+              role="tab"
+              aria-selected={step === idx}
+              class={step === idx ? "tab active" : "tab"}
+              onClick={() => {
+                if (idx <= step || validateStep(step)) {
+                  setError("");
+                  setStep(idx);
+                }
+              }}
+            >
+              <span class="tab-count tabular">{idx + 1}</span>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div class="form-grid">
-        {fields.map((field) => (
+        {visibleFields.map((field) => (
           <label
             class={field.type === "photo" || field.type === "textarea" ? "field wide" : "field"}
             key={field.key}
@@ -349,12 +400,36 @@ export function FormModal({
         </p>
       )}
       <div class="modal-actions">
+        {hasSteps && step > 0 && (
+          <button
+            type="button"
+            class="btn ghost modal-back"
+            onClick={() => {
+              setError("");
+              setStep(step - 1);
+            }}
+          >
+            {t("back")}
+          </button>
+        )}
         <button type="button" class="btn ghost" onClick={onClose}>
           {t("cancel")}
         </button>
-        <button type="button" class="btn primary" disabled={busy} onClick={submit}>
-          {t("save")}
-        </button>
+        {isLastStep ? (
+          <button type="button" class="btn primary" disabled={busy} onClick={submit}>
+            {t("save")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            class="btn primary"
+            onClick={() => {
+              if (validateStep(step)) setStep(step + 1);
+            }}
+          >
+            {t("next")}
+          </button>
+        )}
       </div>
     </Modal>
   );
