@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { StateChevron } from "./ui";
 import flagBr from "./assets/flags/br.svg";
 import flagUs from "./assets/flags/us.svg";
 import flagEs from "./assets/flags/es.svg";
@@ -57,9 +58,7 @@ export function LanguagePicker({
       >
         <img class="lang-flag" src={current.flag} alt="" aria-hidden="true" />
         <span>{current.code}</span>
-        <span aria-hidden="true" class="lang-chev">
-          ▾
-        </span>
+        <StateChevron open={open} class="lang-chev" />
       </button>
       {open && (
         <div class="lang-menu" role="listbox" aria-label={label}>
