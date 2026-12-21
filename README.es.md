@@ -4,7 +4,7 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Landing en tinta petróleo con la ruta del viaje dibujándose, CT-e/MDF-e y margen](capturas/landing-1440.png)
+![Landing editorial clara con foto de un camión en la carretera, etapas del viaje en texto, prueba de flete y capacidad, CT-e/MDF-e y margen](capturas/landing-1440.png)
 ![Despacho del día: cabecera de dos líneas con pestañas de ruta y contadores](capturas/viagens-1440.png)
 ![Flota: vehículos y mantenimientos](capturas/veiculos-1440.png)
 ![Finanzas: flete, cobros y costos](capturas/financeiro-1440.png)
@@ -27,7 +27,7 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 - Paleta: tinta petróleo `#0B2E35`, acción teal ruta `#0E7C86`, campo hielo `#EEF4F4`, ámbar `#F4A83F` solo en alerta.
 - Tipos: **Space Grotesk** en títulos, **Work Sans** en la interfaz, **JetBrains Mono** en patente, clave CT-e/MDF-e y números (fuentes variables de Fontsource, empaquetadas localmente).
 - Íconos: solo el paquete **lucide-preact** (licencia ISC, incluida en `node_modules/lucide-preact`); el logotipo es el ícono Route de lucide en cuadrado petróleo con nodo ámbar — el mismo dibujo de `web/public/favicon.svg`. Sin biblioteca de íconos artesanal.
-- Movimiento-firma: la ruta de la landing **se dibuja con el scroll** con un marcador avanzando origen → recolección → ruta → entrega; todo en transform/opacity y bloqueado en `prefers-reduced-motion`.
+- Movimiento-firma: la landing abre con la **foto del camión entrando en escena** y las etapas del viaje (origen → cargando → en tránsito → entregado) como texto interactivo, con el pie de la foto siguiendo la etapa elegida; todo en transform/opacity y bloqueado en `prefers-reduced-motion`.
 
 ## Stack
 

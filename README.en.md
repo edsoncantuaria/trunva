@@ -4,7 +4,7 @@ Carrier: fleet, drivers, loads and trips under control, with CT-e/MDF-e, freight
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Deep petroleum landing with the trip route drawing itself, CT-e/MDF-e strip and margin](capturas/landing-1440.png)
+![Light editorial landing with a truck photo on the road, trip stages as text, freight and capacity proof, CT-e/MDF-e and margin](capturas/landing-1440.png)
 ![Dispatch of the day: two-line header with route tabs and counters](capturas/viagens-1440.png)
 ![Fleet: vehicles and maintenance](capturas/veiculos-1440.png)
 ![Finances: freight, billing and costs](capturas/financeiro-1440.png)
@@ -27,7 +27,7 @@ Carrier: fleet, drivers, loads and trips under control, with CT-e/MDF-e, freight
 - Palette: deep petroleum `#0B2E35`, route teal `#0E7C86`, ice field `#EEF4F4`, amber `#F4A83F` for alerts only.
 - Type: **Space Grotesk** for headings, **Work Sans** for the interface, **JetBrains Mono** for plates, CT-e/MDF-e keys and numbers (variable fonts from Fontsource, bundled locally).
 - Icons: only the **lucide-preact** package (ISC license, included in `node_modules/lucide-preact`); the logo is the lucide Route icon on a petroleum tile with an amber node — the same drawing as `web/public/favicon.svg`. No hand-made icon set.
-- Signature motion: the landing route **draws itself as you scroll** with a marker advancing origin → pickup → road → delivery; everything transform/opacity and locked under `prefers-reduced-motion`.
+- Signature motion: the landing opens with the **truck photo easing into view** and the trip stages (origin → loading → in transit → delivered) as interactive text, with the photo caption following the chosen stage; everything transform/opacity and locked under `prefers-reduced-motion`.
 
 ## Stack
 

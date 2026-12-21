@@ -298,25 +298,38 @@ const dict: Record<string, [string, string, string]> = {
   ldNavRoute: ["Rota", "Route", "Ruta"],
   ldNavProof: ["Prova", "Proof", "Prueba"],
   ldStepperLabel: ["Etapas da viagem", "Trip steps", "Etapas del viaje"],
-  ldCountKm: [
-    "de rota com rastreio (exemplo)",
-    "of tracked route (sample)",
-    "de ruta rastreada (ejemplo)",
+  vtEyebrow: [
+    "Transporte rodoviário de cargas",
+    "Road freight operations",
+    "Transporte de cargas por carretera",
   ],
-  ldCountDigits: [
-    "dígitos na chave fiscal validada",
-    "digits in the validated fiscal key",
-    "dígitos en la clave fiscal validada",
+  vtSeeProof: [
+    "Calcular frete e capacidade",
+    "Try freight and capacity",
+    "Calcular flete y capacidad",
   ],
-  ldCountInstallments: [
-    "parcelas sem perder centavo",
-    "installments without losing a cent",
-    "cuotas sin perder centavo",
+  vtPhotoAlt: [
+    "Carreta com cavalo vermelho e baú prateado em rodovia, entre colinas secas.",
+    "Red tractor with a silver trailer on a highway between dry hills.",
+    "Tractora roja con remolque plateado en una carretera entre colinas secas.",
   ],
-  ldCountDays: [
-    "de antecedência no alerta de vencimento",
-    "heads-up before documents expire",
-    "de aviso antes del vencimiento",
+  vtPhotoCredit: ["Foto: {author} / Pexels", "Photo: {author} / Pexels", "Foto: {author} / Pexels"],
+  vtCapCorridor: ["Corredor", "Corridor", "Corredor"],
+  vtCapStatus: ["Situação da viagem", "Trip status", "Estado del viaje"],
+  vtStagesTitle: [
+    "Da saída ao comprovante, uma etapa por vez",
+    "From departure to proof of delivery, one stage at a time",
+    "De la salida al comprobante, una etapa a la vez",
+  ],
+  vtProofTitle: [
+    "Frete e capacidade, com a regra do sistema",
+    "Freight and capacity, with the system's rule",
+    "Flete y capacidad, con la regla del sistema",
+  ],
+  vtDocsTitle: [
+    "Documento fiscal e margem fechados na viagem",
+    "Fiscal document and margin closed on the trip",
+    "Documento fiscal y margen cerrados en el viaje",
   ],
   ldFreightTitle: ["Frete pela tabela", "Freight by the table", "Flete por la tabla"],
   ldFreightOut: ["Frete da tabela", "Table freight", "Flete de la tabla"],

@@ -3,7 +3,11 @@ import { expect, test } from "@playwright/test";
 test("entrar, ver viagens, vencimentos, rota e financeiro sob demanda", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Transportadora/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Criar conta", exact: true })).toHaveCount(1);
+  // um único CTA primário no hero; os planos repetem a ação em botões secundários
+  await expect(page.locator(".vt-primary")).toHaveCount(1);
+  await expect(page.locator(".vt-hero").getByRole("button", { name: "Criar conta" })).toHaveCount(
+    1,
+  );
   await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
   await page.getByLabel("E-mail").fill("capturas@trunva.example.com");
   await page.getByLabel("Senha").fill("trunva-exemplo-2026");
@@ -108,11 +112,13 @@ test("montar viagem em duas etapas com validação e envio", async ({ page }) =>
   await expect(page.getByText("Curitiba/PR → Joinville/SC").first()).toBeVisible();
 });
 
-test("landing desenha a rota, prova frete e capacidade e cabe em 390px", async ({ page }) => {
+test("landing com foto, etapas editoriais, prova frete e capacidade e cabe em 390px", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Seções da landing" })).toBeVisible();
   await expect(page.getByLabel("Etapas da viagem")).toBeVisible();
-  await expect(page.locator(".route-svg").first()).toBeVisible();
+  await expect(page.getByRole("img", { name: /Carreta com cavalo vermelho/ })).toBeVisible();
   await expect(page.getByText("Dados de exemplo").first()).toBeVisible();
   await expect(page.getByText("BRA2E19").first()).toBeVisible();
   await expect(page.getByText("3526 0000 •••• •••• 0000 5700 1000 ••••")).toBeVisible();
