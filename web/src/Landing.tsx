@@ -63,8 +63,16 @@ const STAGES = [
   },
 ] as const;
 
-const ROUTE_PATH = "M 40 250 C 200 60, 330 272, 500 172 C 620 102, 730 62, 958 122";
+const ROUTE_PATH =
+  "M 100 195 C 260 120, 400 190, 480 150 C 560 100, 680 150, 780 115 C 1000 50, 1140 160, 1360 185";
 const NODE_FRACTIONS = [0, 0.34, 0.67, 1];
+// nós da rota: posição fixa na geometria desenhada (cada um com respiro do caminho e dos vizinhos)
+const ROUTE_NODES = [
+  { x: 100, y: 195 },
+  { x: 480, y: 150 },
+  { x: 780, y: 115 },
+  { x: 1360, y: 185 },
+];
 const COUNTERS = [
   { target: 98, suffix: " km", labelKey: "ldCountKm" },
   { target: 44, suffix: "", labelKey: "ldCountDigits" },
@@ -77,7 +85,6 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
   const boardRef = useRef<HTMLDivElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
   const heroCopyRef = useRef<HTMLDivElement>(null);
-  const [nodes, setNodes] = useState<{ x: number; y: number }[]>([]);
   const [pinned, setPinned] = useState<number | null>(null);
   const [counted, setCounted] = useState(false);
   const [km, setKm] = useState(String(SAMPLE_KM));
@@ -86,16 +93,11 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
   const reduced = () =>
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // nós da rota posicionados pela geometria real do caminho
+  // comprimento da rota (para o desenho das linhas tracejadas)
   useEffect(() => {
     const path = pathRef.current;
     if (!path) return;
     const len = path.getTotalLength();
-    const points = NODE_FRACTIONS.map((f) => {
-      const point = path.getPointAtLength(len * f);
-      return { x: point.x, y: point.y };
-    });
-    setNodes(points);
     const svg = path.ownerSVGElement;
     if (svg) svg.style.setProperty("--route-len", String(Math.ceil(len)));
   }, []);
@@ -150,13 +152,13 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
   useEffect(() => {
     const path = pathRef.current;
     const board = boardRef.current;
-    if (!path || !board || nodes.length === 0) return;
+    if (!path || !board) return;
     const len = path.getTotalLength();
     const point = path.getPointAtLength(len * progress);
     board.style.setProperty("--route-rest", String(len * (1 - progress)));
     board.style.setProperty("--marker-x", `${point.x}px`);
     board.style.setProperty("--marker-y", `${point.y}px`);
-  }, [progress, nodes]);
+  }, [progress]);
 
   // contadores sobem uma vez quando entram na tela
   useEffect(() => {
@@ -186,6 +188,7 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
     });
     return idx;
   })();
+  const stepsDone = STAGES.reduce((n, stage) => (progress >= stage.at - 0.02 ? n + 1 : n), 0);
   const active = pinned ?? activeFromProgress;
   const activeStage = STAGES[active] ?? STAGES[0];
 
@@ -286,32 +289,20 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
             <div class="route-svg-wrap">
               <svg
                 class="route-svg"
-                viewBox="0 0 1000 300"
+                viewBox="0 0 1400 280"
                 role="img"
                 aria-label={t("routeProgress")}
               >
-                <path
-                  id="ld-route-base"
-                  class="route-base"
-                  d={ROUTE_PATH}
-                  fill="none"
-                  stroke-width="2.5"
-                />
+                <path class="route-base" d={ROUTE_PATH} fill="none" stroke-width="4" />
                 <path
                   ref={pathRef}
                   class="route-draw"
                   d={ROUTE_PATH}
                   fill="none"
-                  stroke-width="2.5"
+                  stroke-width="4"
                   stroke-linecap="round"
                 />
-                <text class="ld-loop-text" aria-hidden="true">
-                  <textPath href="#ld-route-base" startOffset="1%">
-                    TRUNVA · RASTREIO · CAPACIDADE · CT-e · MDF-e · FRETE · MARGEM · TRUNVA ·
-                    RASTREIO · CAPACIDADE ·
-                  </textPath>
-                </text>
-                {nodes.map((node, i) => (
+                {ROUTE_NODES.map((node, i) => (
                   <g key={i}>
                     <circle
                       class={
@@ -321,13 +312,16 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
                       }
                       cx={node.x}
                       cy={node.y}
-                      r="7"
+                      r="9"
                     />
                     <text
                       class="route-node-label"
                       x={node.x}
-                      y={node.y - 34}
-                      text-anchor={i === 0 ? "start" : i === nodes.length - 1 ? "end" : "middle"}
+                      y={node.y - 44}
+                      text-anchor={
+                        i === 0 ? "start" : i === ROUTE_NODES.length - 1 ? "end" : "middle"
+                      }
+                      font-size="26"
                     >
                       {STAGES[i].km}
                     </text>
@@ -338,25 +332,39 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
                           : "route-node-name dim"
                       }
                       x={node.x}
-                      y={node.y + 28}
-                      text-anchor={i === 0 ? "start" : i === nodes.length - 1 ? "end" : "middle"}
+                      y={node.y + 56}
+                      text-anchor={
+                        i === 0 ? "start" : i === ROUTE_NODES.length - 1 ? "end" : "middle"
+                      }
+                      font-size="28"
                     >
                       {STAGES[i].place.split(" · ")[0]}
                     </text>
                   </g>
                 ))}
                 <g class="route-marker">
-                  <circle r="11" fill="#ffffff" />
-                  <circle r="7" fill="#0e7c86" />
-                  <circle r="2.6" fill="#f4a83f" />
+                  <circle r="13" fill="#ffffff" />
+                  <circle r="8" fill="#0e7c86" />
+                  <circle r="3" fill="#f4a83f" />
                 </g>
               </svg>
             </div>
 
-            <ol class="route-steps-ld" aria-label={t("ldStepperLabel")}>
+            <ol
+              class="route-steps-ld"
+              aria-label={t("ldStepperLabel")}
+              style={`--steps-done: ${stepsDone}`}
+            >
               {STAGES.map((stage, idx) => {
+                const reached = progress >= stage.at - 0.02;
+                const liClass =
+                  idx === active
+                    ? "step-item is-active"
+                    : reached
+                      ? "step-item is-done"
+                      : "step-item is-future";
                 return (
-                  <li key={stage.key} class="step-item">
+                  <li key={stage.key} class={liClass}>
                     <button
                       type="button"
                       class={idx === active ? "step-btn active" : "step-btn"}
