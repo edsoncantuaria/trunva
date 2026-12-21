@@ -71,3 +71,12 @@ npm test           # Vitest (domínio, fluxo e jornada entre telas)
 npm run test:e2e   # Playwright
 npm run screenshots
 ```
+
+## Ecossistema
+
+Funciona completo sozinho. Integração declarada, onde há fluxo real: pedido
+de cotação entra pelo hub de conversa (Ostiva) e vira carga/viagem aqui
+(`lead.criado`, `proposta.aceita`); status de entrega e frete cobrado saem
+como evento assinado pelo barramento de webhooks (Nuncia), por exemplo
+`cobranca.paga`. Hoje o produto é conectável pela API HTTP; o conector entre
+produtos ainda não está implementado e nenhuma tela depende dele.
