@@ -158,8 +158,8 @@ export function FinanceView({ lang, data, refresh, notify }: ViewProps) {
         value={tab}
         onChange={switchTab}
         items={[
-          { key: "charges", label: t("charges"), count: charges.length },
-          { key: "costs", label: t("tripCosts"), count: costs.length },
+          { key: "charges", label: t("charges") },
+          { key: "costs", label: t("tripCosts") },
         ]}
       />
 

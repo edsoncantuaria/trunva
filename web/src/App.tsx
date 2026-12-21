@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { LogOut, Search } from "lucide-preact";
 import { api, num, post, str, type Row } from "./api";
 import { translator, type Lang } from "./i18n";
 import { Landing } from "./Landing";
-import { Logo } from "./ui";
+import { Logo, StateChevron } from "./ui";
 import { LanguagePicker } from "./language-picker";
 import { ClientsView, DriversView, VehiclesView } from "./views-frota";
 import { FinanceView, ReportView } from "./views-gestao";
@@ -31,6 +31,9 @@ const NAV: { view: View; labelKey: string; short: string }[] = [
   { view: "report", labelKey: "navReport", short: "relatório" },
   { view: "plan", labelKey: "navPlan", short: "plano" },
 ];
+
+/** Abas que saem da linha e entram no "Mais" quando a largura é intermediária. */
+const COLLAPSED_VIEWS: View[] = ["finance", "fiscal", "report", "plan"];
 
 interface SearchHit {
   view: View;
@@ -103,6 +106,11 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [navMoreOpen, setNavMoreOpen] = useState(false);
+  const navMoreRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [ind, setInd] = useState({ transform: "translateX(0) scaleX(0)", opacity: 0 });
+  const [indInstant, setIndInstant] = useState(true);
   const [form, setForm] = useState({ firmName: "", name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -119,6 +127,7 @@ export default function App() {
   const navigate = useCallback((target: string) => {
     setView(target as View);
     setMoreOpen(false);
+    setNavMoreOpen(false);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -200,6 +209,66 @@ export default function App() {
       document.removeEventListener("keydown", onKey);
     };
   }, [searchOpen]);
+
+  useEffect(() => {
+    if (!navMoreOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!navMoreRef.current?.contains(event.target as Node)) setNavMoreOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavMoreOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [navMoreOpen]);
+
+  const measureIndicator = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const navRect = nav.getBoundingClientRect();
+    if (navRect.width === 0) return; // celular: linha de abas escondida, indicador ocioso
+    const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    let target: HTMLElement | null = current && current.offsetWidth > 0 ? current : null;
+    if (!target) {
+      const moreBtn = navMoreRef.current?.querySelector<HTMLElement>("button");
+      if (moreBtn && moreBtn.offsetWidth > 0) target = moreBtn;
+    }
+    if (!target) {
+      setInd((prev) => (prev.opacity === 0 ? prev : { ...prev, opacity: 0 }));
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const x = rect.left - navRect.left + nav.scrollLeft + 10;
+    const w = Math.max(rect.width - 20, 0);
+    setInd({
+      transform: `translateX(${x}px) scaleX(${Math.max(w / 100, 0.0001)})`,
+      opacity: 1,
+    });
+  }, []);
+
+  // indicador da aba ativa desliza entre destinos da rota; recalcula em resize, idioma e recolhimento
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator, view, lang, navMoreOpen, screen]);
+  useEffect(() => {
+    if (!indInstant) return;
+    const id = requestAnimationFrame(() => setIndInstant(false));
+    return () => cancelAnimationFrame(id);
+  }, [indInstant]);
+  useEffect(() => {
+    const nav = navRef.current;
+    window.addEventListener("resize", measureIndicator);
+    nav?.addEventListener("scroll", measureIndicator);
+    document.fonts.ready.then(measureIndicator).catch(() => undefined);
+    return () => {
+      window.removeEventListener("resize", measureIndicator);
+      nav?.removeEventListener("scroll", measureIndicator);
+    };
+  }, [measureIndicator]);
 
   const submitAuth = async () => {
     setError("");
@@ -359,30 +428,9 @@ export default function App() {
 
   const me = (data.me ?? {}) as Row;
   const viewProps: ViewProps = { lang, data, refresh, notify, navigate };
-  const fiscal = (data.fiscal ?? {}) as Row;
-  const docsCount = ((fiscal.docs as Row[]) ?? []).length;
-  const openCharges = ((data.freightCharges as Row[]) ?? []).filter(
-    (c) => num(c, "openCents") > 0,
-  ).length;
-  const pendingLoads = ((data.loads as Row[]) ?? []).filter((l) =>
-    ["pendente", "alocada"].includes(str(l, "status")),
-  ).length;
-  const activeDrivers = ((data.drivers as Row[]) ?? []).filter((d) =>
-    Boolean(num(d, "active")),
-  ).length;
   const alerts = ((data.dashboard ?? {}) as Row).alerts as Row[] | undefined;
   const alertCount = alerts?.length ?? 0;
-
-  const badges: Partial<Record<View, { count: number; tone?: "warn" | "bad" }>> = {
-    trips: { count: ((data.trips as Row[]) ?? []).length },
-    loads: { count: pendingLoads },
-    vehicles: { count: ((data.vehicles as Row[]) ?? []).length },
-    drivers: { count: activeDrivers },
-    clients: { count: ((data.clients as Row[]) ?? []).length },
-    finance: { count: openCharges },
-    fiscal: { count: docsCount },
-    plan: alertCount > 0 ? { count: alertCount, tone: "warn" } : undefined,
-  };
+  const planAlert = alertCount > 0;
 
   const q = query.trim().toLowerCase();
   const hits = useMemo(() => (q ? collectHits(data, q) : []), [data, q]);
@@ -484,34 +532,94 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav class="dispatch-nav" aria-label={t("dispatchNav")}>
-          {NAV.map((item) => {
-            const badge = badges[item.view];
-            return (
-              <button
-                type="button"
-                key={item.view}
-                class={view === item.view ? "dispatch-tab active" : "dispatch-tab"}
-                aria-current={view === item.view ? "page" : undefined}
-                onClick={() => setView(item.view)}
-              >
-                {t(item.labelKey)}
-                {badge && (
-                  <span
-                    class={
-                      badge.tone === "bad"
-                        ? "tab-badge tone-bad"
-                        : badge.tone === "warn"
-                          ? "tab-badge tone-warn"
-                          : "tab-badge"
-                    }
+        <nav class="dispatch-nav" aria-label={t("dispatchNav")} ref={navRef}>
+          {NAV.slice(0, 5).map((item) => (
+            <button
+              type="button"
+              key={item.view}
+              class={view === item.view ? "dispatch-tab active" : "dispatch-tab"}
+              aria-current={view === item.view ? "page" : undefined}
+              onClick={() => setView(item.view)}
+            >
+              {t(item.labelKey)}
+              {item.view === "plan" && planAlert && (
+                <>
+                  <span class="tab-dot" aria-hidden="true" />
+                  <span class="sr-only">{t("planAlertDot")}</span>
+                </>
+              )}
+            </button>
+          ))}
+          {NAV.slice(5).map((item) => (
+            <button
+              type="button"
+              key={item.view}
+              class={
+                view === item.view
+                  ? "dispatch-tab nav-overflow active"
+                  : "dispatch-tab nav-overflow"
+              }
+              aria-current={view === item.view ? "page" : undefined}
+              onClick={() => setView(item.view)}
+            >
+              {t(item.labelKey)}
+              {item.view === "plan" && planAlert && (
+                <>
+                  <span class="tab-dot" aria-hidden="true" />
+                  <span class="sr-only">{t("planAlertDot")}</span>
+                </>
+              )}
+            </button>
+          ))}
+          <div class="nav-more" ref={navMoreRef}>
+            <button
+              type="button"
+              class={
+                COLLAPSED_VIEWS.includes(view)
+                  ? "dispatch-tab nav-more-btn active"
+                  : "dispatch-tab nav-more-btn"
+              }
+              aria-haspopup="menu"
+              aria-expanded={navMoreOpen}
+              onClick={() => setNavMoreOpen(!navMoreOpen)}
+            >
+              {t("more")}
+              {view === "plan" && planAlert && (
+                <>
+                  <span class="tab-dot" aria-hidden="true" />
+                  <span class="sr-only">{t("planAlertDot")}</span>
+                </>
+              )}
+              <StateChevron open={navMoreOpen} class="nav-more-chev" />
+            </button>
+            {navMoreOpen && (
+              <div class="nav-more-menu" role="menu" aria-label={t("more")}>
+                {NAV.slice(5).map((item) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    key={item.view}
+                    class={view === item.view ? "nav-item active" : "nav-item"}
+                    onClick={() => {
+                      setView(item.view);
+                      setNavMoreOpen(false);
+                    }}
                   >
-                    {badge.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                    {t(item.labelKey)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <span
+            class="nav-indicator"
+            aria-hidden="true"
+            style={{
+              transform: ind.transform,
+              opacity: ind.opacity,
+              transition: indInstant ? "none" : undefined,
+            }}
+          />
         </nav>
       </header>
       <main class="content">

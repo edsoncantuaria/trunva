@@ -51,7 +51,6 @@ export function LanguagePicker({
         type="button"
         class="lang-btn"
         aria-label={`${label}: ${current.name}`}
-        title={current.name}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -69,7 +68,6 @@ export function LanguagePicker({
               role="option"
               aria-selected={o.value === value}
               aria-label={o.name}
-              title={o.name}
               class={o.value === value ? "lang-opt active" : "lang-opt"}
               onClick={() => {
                 onChange(o.value);

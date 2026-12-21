@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ChevronDown, Route } from "lucide-preact";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Route } from "lucide-preact";
 import { initials, moneyInput, parseMoney } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
@@ -165,6 +165,198 @@ export function PhotoField({
   );
 }
 
+const DATE_LOCALES: Record<Lang, string> = { pt: "pt-BR", en: "en-US", es: "es-ES" };
+/** Segunda-feira abre a semana em pt/es; domingo em en. */
+const WEEK_START: Record<Lang, number> = { pt: 1, en: 0, es: 1 };
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoToDate(iso: string): Date | null {
+  if (!ISO_DATE.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function dateToIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+/**
+ * Campo de data próprio na identidade: gatilho com a data no idioma da conta,
+ * popover com grade do mês, valor interno sempre ISO AAAA-MM-DD (API intacta).
+ */
+export function DateField({
+  value,
+  onChange,
+  lang,
+  label,
+  required,
+  invalid,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  lang: Lang;
+  label: string;
+  required?: boolean;
+  invalid?: boolean;
+}) {
+  const t = translator(lang);
+  const locale = DATE_LOCALES[lang];
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => {
+    const parsed = isoToDate(value);
+    const base = parsed ?? new Date();
+    return new Date(base.getFullYear(), base.getMonth(), 1);
+  });
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // captura: consome o Escape antes do Modal (bolha) para fechar só o calendário
+        event.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const parsed = isoToDate(value);
+    const base = parsed ?? new Date();
+    setMonth(new Date(base.getFullYear(), base.getMonth(), 1));
+    setOpen(true);
+  };
+
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(
+    month,
+  );
+  const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+  const blankCount = (firstWeekday - WEEK_START[lang] + 7) % 7;
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const weekdayLabels = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(2023, 0, 1 + ((WEEK_START[lang] + i) % 7));
+    return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).slice(0, 3);
+  });
+  const today = new Date();
+  const selected = isoToDate(value);
+
+  return (
+    <div class="date-field" ref={ref}>
+      <button
+        type="button"
+        class="date-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-invalid={invalid ? "true" : undefined}
+        aria-label={label}
+        onClick={toggle}
+      >
+        <span class={value && ISO_DATE.test(value) ? "" : "date-placeholder"}>
+          {value && ISO_DATE.test(value)
+            ? new Intl.DateTimeFormat(locale, {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              }).format(isoToDate(value) as Date)
+            : t("dateHint")}
+        </span>
+        <Calendar class="date-ic" size={15} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {open && (
+        <div class="date-pop" role="dialog" aria-label={label}>
+          <div class="date-head">
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={t("prevMonth")}
+              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+            >
+              <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <span class="date-month">{monthLabel}</span>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={t("nextMonth")}
+              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+            >
+              <ChevronRight size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+          <div class="date-grid">
+            {weekdayLabels.map((day) => (
+              <span class="date-week" aria-hidden="true" key={day}>
+                {day}
+              </span>
+            ))}
+            {Array.from({ length: blankCount }, (_, i) => (
+              <span class="date-blank" aria-hidden="true" key={`b${i}`} />
+            ))}
+            {Array.from({ length: daysInMonth }, (_, i) => {
+              const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
+              const iso = dateToIso(day);
+              return (
+                <button
+                  type="button"
+                  key={iso}
+                  class={
+                    selected && sameDay(day, selected)
+                      ? "date-day selected"
+                      : sameDay(day, today)
+                        ? "date-day today"
+                        : "date-day"
+                  }
+                  onClick={() => {
+                    onChange(iso);
+                    setOpen(false);
+                  }}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+          {!required && (
+            <button
+              type="button"
+              class="date-clear"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+            >
+              {t("clearDate")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Thumb({ photo, name, round }: { photo: string; name: string; round?: boolean }) {
   if (photo) return <img class={round ? "thumb round" : "thumb"} src={photo} alt="" />;
   return (
@@ -289,8 +481,13 @@ export function FormModal({
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const set = (key: string, value: string | number | boolean) =>
+  const [showErrors, setShowErrors] = useState(false);
+  const set = (key: string, value: string | number | boolean) => {
     setValues((prev) => ({ ...prev, [key]: value }));
+    setShowErrors(false);
+  };
+  const invalidField = (field: FieldSpec) =>
+    showErrors && Boolean(field.required) && !String(values[field.key] ?? "").trim();
   const hasSteps = Boolean(steps && steps.length > 1);
   const visibleFields =
     hasSteps && steps ? fields.filter((field) => steps[step]?.keys.includes(field.key)) : fields;
@@ -299,6 +496,7 @@ export function FormModal({
     const stepFields = keys ? fields.filter((field) => keys.includes(field.key)) : fields;
     for (const field of stepFields) {
       if (field.required && !String(values[field.key] ?? "").trim()) {
+        setShowErrors(true);
         setError(t("fillRequired"));
         return false;
       }
@@ -309,6 +507,7 @@ export function FormModal({
   const submit = async () => {
     for (const field of fields) {
       if (field.required && !String(values[field.key] ?? "").trim()) {
+        setShowErrors(true);
         setError(t("fillRequired"));
         return;
       }
@@ -381,6 +580,7 @@ export function FormModal({
             ) : field.type === "textarea" ? (
               <textarea
                 rows={3}
+                aria-invalid={invalidField(field) ? "true" : undefined}
                 value={String(values[field.key] ?? "")}
                 onInput={(e) => set(field.key, (e.target as HTMLTextAreaElement).value)}
               />
@@ -395,6 +595,15 @@ export function FormModal({
                 <span class="toggle-knob" />
                 {values[field.key] ? t("active") : "—"}
               </button>
+            ) : field.type === "date" ? (
+              <DateField
+                lang={lang}
+                label={field.label}
+                required={field.required}
+                invalid={invalidField(field)}
+                value={String(values[field.key] ?? "")}
+                onChange={(value) => set(field.key, value)}
+              />
             ) : (
               <input
                 type={
@@ -403,8 +612,7 @@ export function FormModal({
                 inputMode={
                   field.type === "number" || field.type === "money" ? "decimal" : undefined
                 }
-                placeholder={field.type === "date" ? t("dateHint") : undefined}
-                required={field.required}
+                aria-invalid={invalidField(field) ? "true" : undefined}
                 value={String(values[field.key] ?? "")}
                 onInput={(e) => set(field.key, (e.target as HTMLInputElement).value)}
               />
@@ -614,7 +822,6 @@ export function EmptyState({
 export interface TabItem {
   key: string;
   label: string;
-  count?: number;
 }
 
 export function Tabs({
@@ -640,7 +847,6 @@ export function Tabs({
           onClick={() => onChange(item.key)}
         >
           {item.label}
-          {item.count !== undefined && <span class="tab-count tabular">{item.count}</span>}
         </button>
       ))}
     </div>

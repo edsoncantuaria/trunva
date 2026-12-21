@@ -49,6 +49,7 @@ const dict: Record<string, [string, string, string]> = {
   groupFleet: ["Frota", "Fleet", "Flota"],
   groupManagement: ["Gestão", "Management", "Gestión"],
   more: ["Mais", "More", "Más"],
+  planAlertDot: ["com alertas", "with alerts", "con alertas"],
   alerts: ["Vencimentos próximos", "Upcoming expirations", "Vencimientos próximos"],
   sendReminders: [
     "Enviar lembretes por e-mail",
@@ -208,6 +209,9 @@ const dict: Record<string, [string, string, string]> = {
     "Alerta cuando la licencia vence en 30 días; licencias vencidas no se asignan.",
   ],
   dateHint: ["AAAA-MM-DD", "YYYY-MM-DD", "AAAA-MM-DD"],
+  prevMonth: ["Mês anterior", "Previous month", "Mes anterior"],
+  nextMonth: ["Próximo mês", "Next month", "Siguiente mes"],
+  clearDate: ["Limpar data", "Clear date", "Limpiar fecha"],
   selectTrip: [
     "Escolha uma viagem ao lado para ver os detalhes.",
     "Pick a trip to see its details.",

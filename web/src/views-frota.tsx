@@ -104,8 +104,8 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
         value={tab}
         onChange={switchTab}
         items={[
-          { key: "vehicles", label: t("navVehicles"), count: vehicles.length },
-          { key: "maintenances", label: t("maintenancesTitle"), count: maintenances.length },
+          { key: "vehicles", label: t("navVehicles") },
+          { key: "maintenances", label: t("maintenancesTitle") },
         ]}
       />
 
