@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 — 2026-12-20
+
+- Identidade nova: tinta petróleo #0B2E35, teal rota #0E7C86, campo gelo #EEF4F4,
+  âmbar só em alerta; Space Grotesk (títulos), Work Sans (UI) e JetBrains Mono
+  (placa/CT-e/números) via Fontsource variável local.
+- Navegação nova: cabeçalho de despacho em duas linhas — marca, busca global,
+  CTA Nova viagem, bandeiras e conta na linha 1; abas de rota com contadores
+  na linha 2; barra inferior + Mais no celular (sem sidebar).
+- Ícones só do lucide-preact (licença ISC); logo = Route do lucide em quadrado
+  petróleo com nó âmbar, mesmo desenho do favicon; morphicons removido.
+- Landing nova: rota SVG que se desenha na rolagem com marcador avançando
+  origem→coleta→estrada→entrega, etapas da viagem, contadores, prova interativa
+  de frete e capacidade usando as regras reais, faixa CT-e/MDF-e e equação de
+  margem — tudo travado em prefers-reduced-motion.
+- Tela principal de viagens com faixa do despacho do dia (em trânsito, saídas,
+  entregas previstas, ocorrências, entregas de hoje).
+- Fechamento sistêmico: cookie Secure em APP_URL https, seed de exemplo recusa
+  NODE_ENV=production, teste de jornada entre telas (frota→viagem→rastreio→
+  documento→frete→cobrança→margem→isolamento→relogar→limite de plano).
+
 ## 1.0.0 — 2026-12-13
 
 - Frota com foto, placa, capacidade, documentos e manutenção por km/data.

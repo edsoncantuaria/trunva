@@ -278,6 +278,89 @@ const dict: Record<string, [string, string, string]> = {
   ],
   sampleCalc: ["Fechamento de exemplo", "Sample settlement", "Cierre de ejemplo"],
   kmNavLabel: ["Marcos da rota", "Route milestones", "Hitos de la ruta"],
+  searchAll: [
+    "Buscar viagens, cargas, frota, clientes…",
+    "Search trips, loads, fleet, clients…",
+    "Buscar viajes, cargas, flota, clientes…",
+  ],
+  searchEmpty: ["Nada encontrado.", "Nothing found.", "Sin resultados."],
+  ctaNewTrip: ["Nova viagem", "New trip", "Nuevo viaje"],
+  tabFleet: ["Frota", "Fleet", "Flota"],
+  tabDocs: ["Documentos", "Documents", "Documentos"],
+  dispatchNav: ["Abas de rota", "Route tabs", "Pestañas de ruta"],
+  roleOwner: ["dono da conta", "account owner", "dueño de la cuenta"],
+  roleOperator: ["operador", "operator", "operador"],
+  ldNavLabel: ["Seções da landing", "Landing sections", "Secciones de la landing"],
+  ldNavRoute: ["Rota", "Route", "Ruta"],
+  ldNavProof: ["Prova", "Proof", "Prueba"],
+  ldStepperLabel: ["Etapas da viagem", "Trip steps", "Etapas del viaje"],
+  ldCountKm: [
+    "de rota com rastreio (exemplo)",
+    "of tracked route (sample)",
+    "de ruta rastreada (ejemplo)",
+  ],
+  ldCountDigits: [
+    "dígitos na chave fiscal validada",
+    "digits in the validated fiscal key",
+    "dígitos en la clave fiscal validada",
+  ],
+  ldCountInstallments: [
+    "parcelas sem perder centavo",
+    "installments without losing a cent",
+    "cuotas sin perder centavo",
+  ],
+  ldCountDays: [
+    "de antecedência no alerta de vencimento",
+    "heads-up before documents expire",
+    "de aviso antes del vencimiento",
+  ],
+  ldFreightTitle: ["Frete pela tabela", "Freight by the table", "Flete por la tabla"],
+  ldFreightOut: ["Frete da tabela", "Table freight", "Flete de la tabla"],
+  ldFreightFormula: [
+    "Base + valor por km + valor por kg, com mínimo da tabela.",
+    "Base + per km + per kg, with the table minimum.",
+    "Base + valor por km + valor por kg, con el mínimo de la tabla.",
+  ],
+  ldMinApplied: [
+    "Mínimo da tabela aplicado.",
+    "Table minimum applied.",
+    "Mínimo de la tabla aplicado.",
+  ],
+  ldCapTitle: ["Capacidade do veículo", "Vehicle capacity", "Capacidad del vehículo"],
+  ldCapOf: [
+    "{kg} kg de carga contra {cap} kg de carga útil da carreta de exemplo.",
+    "{kg} kg of load against {cap} kg of payload on the sample semi-trailer.",
+    "{kg} kg de carga contra {cap} kg de carga útil del semirremolque de ejemplo.",
+  ],
+  ldCapOk: [
+    "Cabe na carga útil: alocação liberada.",
+    "Fits the payload: allocation allowed.",
+    "Cabe en la carga útil: asignación permitida.",
+  ],
+  ldCapOver: [
+    "Acima da capacidade: escolha um veículo maior ou divida a carga.",
+    "Over capacity: pick a bigger vehicle or split the load.",
+    "Por encima de la capacidad: elija un vehículo mayor o divida la carga.",
+  ],
+  ldProofSub: [
+    "A trava de capacidade é a mesma da montagem de viagem: acima do limite, o sistema recusa.",
+    "The capacity check is the same one used when building a trip: over the limit, the system refuses.",
+    "El control de capacidad es el mismo de la creación del viaje: por encima del límite, el sistema rechaza.",
+  ],
+  ldStageOrigin: ["Origem", "Origin", "Origen"],
+  ldStagePickup: ["Coleta", "Pickup", "Recolección"],
+  ldStageRoad: ["Estrada", "Road", "Ruta"],
+  ldStageDelivery: ["Entrega", "Delivery", "Entrega"],
+  ldPlansSub: [
+    "Planos por veículo, com usuários e lembretes incluídos.",
+    "Plans priced by vehicle, users and reminders included.",
+    "Planes por vehículo, con usuarios y recordatorios incluidos.",
+  ],
+  ldFoot: [
+    "Operação de transporte rodoviário com rastreio, documento fiscal e margem no mesmo lugar.",
+    "Road freight operation with tracking, fiscal documents and margin in one place.",
+    "Operación de transporte por carretera con rastreo, documento fiscal y margen en un solo lugar.",
+  ],
   stageOriginNote: [
     "Veículo, motorista e cargas alocados com checagem de capacidade.",
     "Vehicle, driver and loads assigned with capacity check.",
@@ -298,11 +381,25 @@ const dict: Record<string, [string, string, string]> = {
     "Proof with photo, receiver and margin closed on the trip.",
     "Comprobante con foto, receptor y margen cerrado en el viaje.",
   ],
+  dstripTitle: ["Despacho de hoje", "Today's dispatch", "Despacho de hoy"],
+  dstripDepartures: [
+    "Saídas previstas hoje",
+    "Departures scheduled today",
+    "Salidas previstas hoy",
+  ],
+  dstripDue: ["Entregas previstas hoje", "Deliveries due today", "Entregas previstas hoy"],
+  dstripDelivered: ["Entregues hoje", "Delivered today", "Entregadas hoy"],
 };
 
 export function translator(lang: Lang) {
   const index = lang === "pt" ? 0 : lang === "en" ? 1 : 2;
-  return (key: string) => dict[key]?.[index] ?? key;
+  return (key: string, vars?: Record<string, string | number>) => {
+    let out = dict[key]?.[index] ?? key;
+    if (vars)
+      for (const [name, value] of Object.entries(vars))
+        out = out.replaceAll(`{${name}}`, String(value));
+    return out;
+  };
 }
 
 const statusLabels: Record<string, [string, string, string]> = {

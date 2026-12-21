@@ -1,57 +1,34 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { createMorph, type Morph } from "morphicons/dom";
+import { ChevronDown, Route } from "lucide-preact";
 import { initials, moneyInput, parseMoney } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
 
-/** Chevron de estado (fechado/aberto) com morph de mola; respeita o reduced-motion do sistema. */
+/** Chevron de estado: rotação assentada, só transform, sem morph. */
 export function StateChevron({ open, class: cls }: { open: boolean; class?: string }) {
-  const pathRef = useRef<SVGPathElement>(null);
-  const morphRef = useRef<Morph | null>(null);
-  const first = useRef(true);
-  useEffect(() => {
-    if (pathRef.current) {
-      morphRef.current = createMorph(pathRef.current, open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6", {
-        reducedMotion: "user",
-        strokeWidth: 2,
-      });
-    }
-    return () => morphRef.current?.destroy();
-  }, []);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    morphRef.current?.morphTo(open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6");
-  }, [open]);
   return (
-    <svg
+    <ChevronDown
       class={cls}
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      style="display:block;flex:none"
+      size={14}
+      strokeWidth={2}
       aria-hidden="true"
-    >
-      <path ref={pathRef} d="M6 9l6 6 6-6" />
-    </svg>
+      style={{
+        display: "block",
+        flex: "none",
+        transform: open ? "rotate(180deg)" : "none",
+        transition: "transform 160ms ease",
+      }}
+    />
   );
 }
 
 export function Logo() {
   return (
     <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
-        <path d="M4 19 C9 19 9 5 14 5 L20 5" stroke="currentColor" stroke-width="1.6" />
-        <circle cx="4" cy="19" r="2.2" fill="var(--accent)" />
-        <circle cx="20" cy="5" r="2.2" stroke="currentColor" stroke-width="1.6" />
-      </svg>
+      <span class="brand-tile">
+        <Route size={17} strokeWidth={2} />
+        <span class="brand-node" />
+      </span>
       <strong>Trunva</strong>
     </span>
   );

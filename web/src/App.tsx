@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { api, post, str, type Row } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { LogOut, Search } from "lucide-preact";
+import { api, num, post, str, type Row } from "./api";
 import { translator, type Lang } from "./i18n";
 import { Landing } from "./Landing";
 import { Logo } from "./ui";
@@ -19,17 +20,74 @@ interface ToastState {
   action?: ToastAction;
 }
 
-const NAV: { view: View; labelKey: string; group: string; short: string }[] = [
-  { view: "trips", labelKey: "navTrips", group: "groupOperation", short: "viagens" },
-  { view: "loads", labelKey: "navLoads", group: "groupOperation", short: "cargas" },
-  { view: "fiscal", labelKey: "navFiscal", group: "groupOperation", short: "fiscal" },
-  { view: "vehicles", labelKey: "navVehicles", group: "groupFleet", short: "veículos" },
-  { view: "drivers", labelKey: "navDrivers", group: "groupFleet", short: "motoristas" },
-  { view: "clients", labelKey: "navClients", group: "groupManagement", short: "clientes" },
-  { view: "finance", labelKey: "navFinance", group: "groupManagement", short: "financeiro" },
-  { view: "report", labelKey: "navReport", group: "groupManagement", short: "relatório" },
-  { view: "plan", labelKey: "navPlan", group: "groupManagement", short: "plano" },
+const NAV: { view: View; labelKey: string; short: string }[] = [
+  { view: "trips", labelKey: "navTrips", short: "viagens" },
+  { view: "loads", labelKey: "navLoads", short: "cargas" },
+  { view: "vehicles", labelKey: "tabFleet", short: "veículos" },
+  { view: "drivers", labelKey: "navDrivers", short: "motoristas" },
+  { view: "clients", labelKey: "navClients", short: "clientes" },
+  { view: "finance", labelKey: "navFinance", short: "financeiro" },
+  { view: "fiscal", labelKey: "tabDocs", short: "fiscal" },
+  { view: "report", labelKey: "navReport", short: "relatório" },
+  { view: "plan", labelKey: "navPlan", short: "plano" },
 ];
+
+interface SearchHit {
+  view: View;
+  groupKey: string;
+  title: string;
+  side: string;
+}
+
+function collectHits(data: ViewProps["data"], q: string): SearchHit[] {
+  const hits: SearchHit[] = [];
+  const match = (hay: string) => hay.toLowerCase().includes(q);
+  for (const trip of (data.trips as Row[]) ?? []) {
+    if (
+      match(
+        `${str(trip, "origin")} ${str(trip, "destination")} ${str(trip, "plate")} ${str(trip, "driverName")}`,
+      )
+    )
+      hits.push({
+        view: "trips",
+        groupKey: "navTrips",
+        title: `${str(trip, "origin")} → ${str(trip, "destination")}`,
+        side: str(trip, "plate"),
+      });
+  }
+  for (const load of (data.loads as Row[]) ?? []) {
+    if (match(`${str(load, "description")} ${str(load, "clientName")}`))
+      hits.push({
+        view: "loads",
+        groupKey: "navLoads",
+        title: str(load, "description"),
+        side: `${num(load, "weightKg")} kg`,
+      });
+  }
+  for (const vehicle of (data.vehicles as Row[]) ?? []) {
+    if (match(`${str(vehicle, "plate")} ${str(vehicle, "brand")} ${str(vehicle, "model")}`))
+      hits.push({
+        view: "vehicles",
+        groupKey: "tabFleet",
+        title: `${str(vehicle, "plate")} · ${str(vehicle, "brand")} ${str(vehicle, "model")}`,
+        side: str(vehicle, "status"),
+      });
+  }
+  for (const driver of (data.drivers as Row[]) ?? []) {
+    if (match(`${str(driver, "name")} ${str(driver, "cnhNumber")}`))
+      hits.push({
+        view: "drivers",
+        groupKey: "navDrivers",
+        title: str(driver, "name"),
+        side: str(driver, "cnhCategory"),
+      });
+  }
+  for (const client of (data.clients as Row[]) ?? []) {
+    if (match(`${str(client, "name")} ${str(client, "document")}`))
+      hits.push({ view: "clients", groupKey: "navClients", title: str(client, "name"), side: "" });
+  }
+  return hits.slice(0, 14);
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(
@@ -47,6 +105,10 @@ export default function App() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [form, setForm] = useState({ firmName: "", name: "", email: "", password: "" });
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const [newTripSignal, setNewTripSignal] = useState(0);
 
   const notify = useCallback((message: string, action?: ToastAction) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -122,6 +184,22 @@ export default function App() {
     }
     // só na abertura
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!searchRef.current?.contains(event.target as Node)) setSearchOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSearchOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [searchOpen]);
 
   const submitAuth = async () => {
     setError("");
@@ -281,47 +359,169 @@ export default function App() {
 
   const me = (data.me ?? {}) as Row;
   const viewProps: ViewProps = { lang, data, refresh, notify, navigate };
-  const groups = ["groupOperation", "groupFleet", "groupManagement"];
+  const fiscal = (data.fiscal ?? {}) as Row;
+  const docsCount = ((fiscal.docs as Row[]) ?? []).length;
+  const openCharges = ((data.freightCharges as Row[]) ?? []).filter(
+    (c) => num(c, "openCents") > 0,
+  ).length;
+  const pendingLoads = ((data.loads as Row[]) ?? []).filter((l) =>
+    ["pendente", "alocada"].includes(str(l, "status")),
+  ).length;
+  const activeDrivers = ((data.drivers as Row[]) ?? []).filter((d) =>
+    Boolean(num(d, "active")),
+  ).length;
+  const alerts = ((data.dashboard ?? {}) as Row).alerts as Row[] | undefined;
+  const alertCount = alerts?.length ?? 0;
+
+  const badges: Partial<Record<View, { count: number; tone?: "warn" | "bad" }>> = {
+    trips: { count: ((data.trips as Row[]) ?? []).length },
+    loads: { count: pendingLoads },
+    vehicles: { count: ((data.vehicles as Row[]) ?? []).length },
+    drivers: { count: activeDrivers },
+    clients: { count: ((data.clients as Row[]) ?? []).length },
+    finance: { count: openCharges },
+    fiscal: { count: docsCount },
+    plan: alertCount > 0 ? { count: alertCount, tone: "warn" } : undefined,
+  };
+
+  const q = query.trim().toLowerCase();
+  const hits = useMemo(() => (q ? collectHits(data, q) : []), [data, q]);
+  const hitGroups = [...new Set(hits.map((h) => h.groupKey))];
+
+  const globalSearch = (
+    <div class="dispatch-search" ref={searchRef}>
+      <span class="search-glass">
+        <Search size={14} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <input
+        type="search"
+        class="search-input-dispatch"
+        value={query}
+        placeholder={t("searchAll")}
+        aria-label={t("searchAll")}
+        onInput={(e) => {
+          setQuery((e.target as HTMLInputElement).value);
+          setSearchOpen(true);
+        }}
+        onFocus={() => setSearchOpen(true)}
+      />
+      {searchOpen && q.length > 0 && (
+        <div class="search-pop" role="listbox" aria-label={t("searchAll")}>
+          {hits.length === 0 ? (
+            <p class="search-empty">{t("searchEmpty")}</p>
+          ) : (
+            hitGroups.map((groupKey) => (
+              <div key={groupKey} role="group" aria-label={t(groupKey)}>
+                <span class="search-group-label">{t(groupKey)}</span>
+                {hits
+                  .filter((h) => h.groupKey === groupKey)
+                  .map((hit, i) => (
+                    <button
+                      type="button"
+                      key={`${hit.view}-${i}`}
+                      role="option"
+                      aria-selected={false}
+                      class="search-item"
+                      onClick={() => {
+                        navigate(hit.view);
+                        setQuery("");
+                        setSearchOpen(false);
+                      }}
+                    >
+                      <span class="search-item-main">
+                        {hit.title}
+                        {hit.side && (
+                          <>
+                            {" "}
+                            <small class="mono">{hit.side}</small>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div class="shell">
-      <aside class="sidebar">
-        <Logo />
-        <p class="firm-name">{str(me, "firmName")}</p>
-        <nav aria-label="Principal">
-          {groups.map((group) => (
-            <div key={group} class="nav-group">
-              <span class="nav-group-label">{t(group)}</span>
-              {NAV.filter((item) => item.group === group).map((item) => (
-                <button
-                  type="button"
-                  key={item.view}
-                  class={view === item.view ? "nav-item active" : "nav-item"}
-                  aria-current={view === item.view ? "page" : undefined}
-                  onClick={() => setView(item.view)}
-                >
-                  {t(item.labelKey)}
-                </button>
-              ))}
+      <header class="dispatch">
+        <div class="dispatch-top">
+          <Logo />
+          <span class="dispatch-firm">{str(me, "firmName")}</span>
+          {globalSearch}
+          <div class="dispatch-side">
+            <button
+              type="button"
+              class="btn primary small"
+              onClick={() => {
+                navigate("trips");
+                setNewTripSignal((n) => n + 1);
+              }}
+            >
+              {t("ctaNewTrip")}
+            </button>
+            {langPicker}
+            <div class="dispatch-user">
+              <span class="user-name">{str(me, "name")}</span>
+              <span class="user-role">{statusRole(lang, str(me, "role"))}</span>
             </div>
-          ))}
-        </nav>
-        <div class="sidebar-foot">
-          {langPicker}
-          <p class="muted small">{str(me, "name")}</p>
-          <button
-            type="button"
-            class="btn ghost small"
-            onClick={async () => {
-              await post("/api/auth/logout", {});
-              setScreen("landing");
-            }}
-          >
-            {t("logout")}
-          </button>
+            <button
+              type="button"
+              class="btn ghost small"
+              aria-label={t("logout")}
+              onClick={async () => {
+                await post("/api/auth/logout", {});
+                setScreen("landing");
+              }}
+            >
+              <LogOut size={14} strokeWidth={2} aria-hidden="true" />
+              <span class="mobile-only-label">{t("logout")}</span>
+            </button>
+          </div>
         </div>
-      </aside>
+        <nav class="dispatch-nav" aria-label={t("dispatchNav")}>
+          {NAV.map((item) => {
+            const badge = badges[item.view];
+            return (
+              <button
+                type="button"
+                key={item.view}
+                class={view === item.view ? "dispatch-tab active" : "dispatch-tab"}
+                aria-current={view === item.view ? "page" : undefined}
+                onClick={() => setView(item.view)}
+              >
+                {t(item.labelKey)}
+                {badge && (
+                  <span
+                    class={
+                      badge.tone === "bad"
+                        ? "tab-badge tone-bad"
+                        : badge.tone === "warn"
+                          ? "tab-badge tone-warn"
+                          : "tab-badge"
+                    }
+                  >
+                    {badge.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
       <main class="content">
-        {view === "trips" && <TripsView {...viewProps} />}
+        {view === "trips" && (
+          <TripsView
+            {...viewProps}
+            newTripSignal={newTripSignal}
+            onNewTripOpen={() => setNewTripSignal(0)}
+          />
+        )}
         {view === "loads" && <LoadsView {...viewProps} />}
         {view === "fiscal" && <FiscalView {...viewProps} />}
         {view === "vehicles" && <VehiclesView {...viewProps} />}
@@ -358,7 +558,7 @@ export default function App() {
           </button>
         </div>
       )}
-      <nav class="bottom-bar" aria-label="Principal">
+      <nav class="bottom-bar" aria-label={t("dispatchNav")}>
         {NAV.slice(0, 4).map((item) => (
           <button
             type="button"
@@ -402,4 +602,9 @@ export default function App() {
       )}
     </div>
   );
+}
+
+function statusRole(lang: Lang, role: string): string {
+  const t = translator(lang);
+  return role === "dono" ? t("roleOwner") : t("roleOperator");
 }

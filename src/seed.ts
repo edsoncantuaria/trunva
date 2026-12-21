@@ -7,8 +7,12 @@ function addDays(base: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Dados de exemplo só para capturas e e2e, ligados por SEED_DEMO=1. */
+/** Dados de exemplo só para capturas e e2e, ligados por SEED_DEMO=1. Recusa produção. */
 export function seedDemo(db: Db, reset = false) {
+  if (process.env.NODE_ENV === "production")
+    throw new Error(
+      "Seed de exemplo recusa produção: rode com NODE_ENV de desenvolvimento e SEED_DEMO=1 só em ambiente de teste.",
+    );
   const today = todaySP();
   if (reset) {
     for (const table of [

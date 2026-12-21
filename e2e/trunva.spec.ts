@@ -9,6 +9,7 @@ test("entrar, ver viagens, vencimentos, rota e financeiro sob demanda", async ({
   await page.getByLabel("Senha").fill("trunva-exemplo-2026");
   await page.getByRole("button", { name: "Entrar", exact: true }).last().click();
   await expect(page.getByRole("heading", { name: /Viagens/ })).toBeVisible();
+  await expect(page.getByLabel("Despacho de hoje")).toBeVisible();
   await expect(page.getByText("São Paulo/SP → Campinas/SP").first()).toBeVisible();
   await expect(page.getByLabel("Progresso da rota")).toBeVisible();
   await expect(page.getByText("Linha do tempo")).toBeVisible();
@@ -23,7 +24,7 @@ test("entrar, ver viagens, vencimentos, rota e financeiro sob demanda", async ({
   await expect(page.locator(".summary-strip")).toHaveCount(0);
   await expect(page.locator(".report-summary")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Por veículo" })).toBeVisible();
-  await page.getByRole("button", { name: "Veículos" }).first().click();
+  await page.getByRole("button", { name: "Frota" }).first().click();
   await expect(page.getByText("BRA2E19").first()).toBeVisible();
   await page.getByRole("button", { name: "Financeiro" }).first().click();
   await expect(page.getByRole("tab", { name: /Cobranças de frete/ })).toBeVisible();
@@ -34,6 +35,33 @@ test("entrar, ver viagens, vencimentos, rota e financeiro sob demanda", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "viagens" }).click();
   await expect(page.getByRole("heading", { name: /Viagens/ })).toBeVisible();
+});
+
+test("busca global e CTA do cabeçalho abrem as telas certas", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
+  await page.getByLabel("E-mail").fill("capturas@trunva.example.com");
+  await page.getByLabel("Senha").fill("trunva-exemplo-2026");
+  await page.getByRole("button", { name: "Entrar", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: /Viagens/ })).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: /Buscar viagens/ });
+  await search.fill("Campinas");
+  const pop = page.getByRole("listbox", { name: /Buscar viagens/ });
+  await expect(pop).toBeVisible();
+  await pop.getByRole("option").first().click();
+  await expect(page.getByRole("heading", { name: /Viagens/ })).toBeVisible();
+  await expect(search).toHaveValue("");
+
+  await search.fill("Scania");
+  await expect(pop).toBeVisible();
+  await pop.getByRole("option").first().click();
+  await expect(page.getByRole("heading", { name: /Veículos/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Nova viagem" }).click();
+  await expect(page.getByRole("dialog", { name: "Montar viagem" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByRole("dialog", { name: "Montar viagem" })).toHaveCount(0);
 });
 
 test("montar viagem em duas etapas com validação e envio", async ({ page }) => {
@@ -80,14 +108,27 @@ test("montar viagem em duas etapas com validação e envio", async ({ page }) =>
   await expect(page.getByText("Curitiba/PR → Joinville/SC").first()).toBeVisible();
 });
 
-test("landing exibe rota de exemplo, faixa CT-e, margem e sem overflow em 390px", async ({
-  page,
-}) => {
+test("landing desenha a rota, prova frete e capacidade e cabe em 390px", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Marcos da rota" })).toBeVisible();
-  await expect(page.getByText("Dados de exemplo")).toBeVisible();
-  await expect(page.getByText("BRA2E19")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Seções da landing" })).toBeVisible();
+  await expect(page.getByLabel("Etapas da viagem")).toBeVisible();
+  await expect(page.locator(".route-svg").first()).toBeVisible();
+  await expect(page.getByText("Dados de exemplo").first()).toBeVisible();
+  await expect(page.getByText("BRA2E19").first()).toBeVisible();
   await expect(page.getByText("3526 0000 •••• •••• 0000 5700 1000 ••••")).toBeVisible();
+
+  // prova interativa usa a regra real: 98 km · 8.200 kg = 45000 + 41160 + 147600 = R$ 2.337,60
+  const kmInput = page.getByLabel("Distância (km)");
+  const kgInput = page.getByLabel("Peso (kg)");
+  await expect(page.getByText("R$ 2.337,60")).toBeVisible();
+  await kgInput.fill("30000");
+  await expect(page.getByText(/Acima da capacidade/)).toBeVisible();
+  await expect(page.getByText("R$ 6.261,60")).toBeVisible();
+  await kmInput.fill("10");
+  await kgInput.fill("10");
+  await expect(page.getByText(/Mínimo da tabela aplicado/)).toBeVisible();
+  await expect(page.getByText("R$ 650,00")).toBeVisible();
+
   await page.getByRole("button", { name: /Entregue/ }).click();
   await expect(page.getByText(/Comprovante com foto/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });

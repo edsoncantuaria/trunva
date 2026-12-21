@@ -4,9 +4,9 @@ Transportadora: frota, motoristas, cargas e viagens sob controle, com CT-e/MDF-e
 
 [English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-![Landing em campo cobalto profundo com rota da viagem, CT-e/MDF-e e margem](capturas/landing-1440.png)
-![Viagens com detalhe, linha do tempo e sidebar cobalto profundo](capturas/viagens-1440.png)
-![Veículos e manutenções](capturas/veiculos-1440.png)
+![Landing em tinta petróleo com rota da viagem se desenhando, CT-e/MDF-e e margem](capturas/landing-1440.png)
+![Despacho do dia: cabeçalho de duas linhas com abas de rota e contadores](capturas/viagens-1440.png)
+![Frota: veículos e manutenções](capturas/veiculos-1440.png)
 ![Financeiro: frete, cobrança e custos](capturas/financeiro-1440.png)
 ![Relatório por veículo e motorista](capturas/relatorio-1440.png)
 
@@ -15,12 +15,19 @@ Transportadora: frota, motoristas, cargas e viagens sob controle, com CT-e/MDF-e
 - **Veículos** com foto, placa (Mercosul ou antiga, validada), tipo, capacidade em kg/m³, odômetro, licenciamento e seguro com alerta de vencimento, e **manutenção** preventiva/corretiva com custo e próximo vencimento por km ou data.
 - **Motoristas** com foto, CNH (categoria e validade com alerta), contato; motorista com CNH vencida não é escalado.
 - **Clientes/embarcadores** com logo e contato, e **cargas** com origem/destino, peso, volume, valor da mercadoria, prazo e foto.
-- **Viagens** com alocação de veículo, motorista e cargas (com trava de capacidade), status planejada → carregando → em trânsito → entregue (ou ocorrência), **linha do tempo** de rastreio, ocorrência com foto e **comprovante de entrega** com foto e quem recebeu.
+- **Viagens** com alocação de veículo, motorista e cargas (com trava de capacidade), status planejada → carregando → em trânsito → entregue (ou ocorrência/cancelada), **linha do tempo** de rastreio, ocorrência com foto e **comprovante de entrega** com foto e quem recebeu; entrega ou cancelamento libera o veículo e devolve as cargas.
 - **CT-e e MDF-e** registrados com chave de acesso de 44 dígitos validada (DV módulo 11), número, série, emitente, tomador, valores e impostos, vinculados à viagem. A **emissão oficial só acontece pelo provedor configurado** em `FISCAL_PROVIDER_URL`; sem provedor, o documento é só registrado e a emissão falha com erro claro — sem fingir autorização.
 - **Frete** pela tabela (base + por km + por kg, com mínimo), cobrança ao cliente com **parcial e 1–12x** por Pix, Stripe ou Mercado Pago (webhook assinado), **custos da viagem** (combustível, pedágio, diária) e **margem** por viagem.
 - **Relatório** de viagens, frete, custos e margem por período, veículo e motorista, com entregas no prazo.
 - **Planos** com limite de veículos e usuários, lembretes por e-mail (SMTP) de CNH, documento e manutenção vencendo.
-- Interface em português, inglês e espanhol, com componentes próprios (sem UI nativa visível) e barra inferior no celular.
+- Interface em português, inglês e espanhol, com componentes próprios (sem UI nativa visível), **cabeçalho de despacho em duas linhas** com busca global e abas de rota com contadores, e barra inferior no celular.
+
+## Identidade
+
+- Paleta: tinta petróleo `#0B2E35`, ação teal rota `#0E7C86`, campo gelo `#EEF4F4`, âmbar `#F4A83F` só em alerta.
+- Tipos: **Space Grotesk** nos títulos, **Work Sans** na interface, **JetBrains Mono** em placa, chave CT-e/MDF-e e números (fontes variáveis do Fontsource, empacotadas localmente).
+- Ícones: somente o pacote **lucide-preact** (licença ISC, incluída em `node_modules/lucide-preact`); o logotipo é o ícone Route do lucide em quadrado petróleo com nó âmbar — o mesmo desenho do `web/public/favicon.svg`. Sem biblioteca de ícones artesanal.
+- Movimento-assinatura: a rota da landing **se desenha na rolagem** com marcador avançando origem → coleta → estrada → entrega; tudo em transform/opacity e travado em `prefers-reduced-motion`.
 
 ## Stack
 
@@ -36,7 +43,7 @@ npm run build
 npm start          # http://localhost:4173
 ```
 
-Para ver com dados fictícios rotulados (opcional, nunca ligado por padrão):
+Para ver com dados fictícios rotulados (opcional, nunca ligado por padrão; o seed recusa `NODE_ENV=production`):
 
 ```bash
 SEED_DEMO=1 npm start
@@ -48,7 +55,8 @@ Copie `.env.example` e defina no ambiente do processo:
 
 | Variável | Para quê |
 | --- | --- |
-| `PORT`, `DATABASE_PATH`, `APP_URL` | Porta, arquivo SQLite e URL pública (links de recuperação) |
+| `PORT`, `DATABASE_PATH`, `APP_URL` | Porta, arquivo SQLite e URL pública (links de recuperação). Em `APP_URL` https, o cookie de sessão ganha `Secure` |
+| `NODE_ENV` | Use `production` só em produção; com ele, o seed de exemplo recusa rodar |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Recuperação de senha e lembretes de vencimento |
 | `PIX_KEY`, `PIX_CITY` | Cobrança por Pix (copia e cola) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Checkout e webhook da Stripe (`/api/webhooks/stripe`) |
@@ -59,7 +67,7 @@ Copie `.env.example` e defina no ambiente do processo:
 
 ```bash
 npm run check      # typecheck + lint + format:check
-npm test           # Vitest
+npm test           # Vitest (domínio, fluxo e jornada entre telas)
 npm run test:e2e   # Playwright
 npm run screenshots
 ```

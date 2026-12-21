@@ -27,10 +27,10 @@ try {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(`http://127.0.0.1:${port}/`);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(1300);
   await page.screenshot({ path: "capturas/landing-1440.png" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: "capturas/landing-390.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(300);
@@ -42,9 +42,9 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: "capturas/viagens-1440.png" });
   for (const [nav, file] of [
-    ["Veículos", "veiculos"],
+    ["Frota", "veiculos"],
     ["Motoristas", "motoristas"],
-    ["Documentos fiscais", "fiscal"],
+    ["Documentos", "fiscal"],
     ["Financeiro", "financeiro"],
     ["Relatório", "relatorio"],
   ]) {

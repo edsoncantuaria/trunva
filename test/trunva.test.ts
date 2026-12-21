@@ -373,3 +373,279 @@ describe("fluxo da transportadora", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("jornada entre telas", () => {
+  it("frota, viagem, rastreio, documento, frete, cobrança e margem conversam; contas isolam e relogar persiste", async () => {
+    const { app } = makeApp({ now: () => new Date("2026-12-13T12:00:00Z") });
+    const registerAs = async (email: string) => {
+      const res = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firmName: "Transportes Jornada",
+          name: "Marina",
+          email,
+          password: "senha-de-teste-2026",
+        }),
+      });
+      expect(res.status).toBe(201);
+      return res.headers.get("set-cookie")?.split(";")[0] ?? "";
+    };
+    const cookie = await registerAs("jornada@teste.example.com");
+
+    // frota → operação: cadastros alimentam a viagem
+    const vehicle = await (
+      await app.request(
+        "/api/vehicles",
+        json(cookie, {
+          plate: "BRA2E19",
+          brand: "Scania",
+          model: "R 450",
+          type: "carreta",
+          capacityKg: 27000,
+          odometerKm: 412000,
+          licensingDue: "2026-12-20",
+        }),
+      )
+    ).json();
+    const driver = await (
+      await app.request(
+        "/api/drivers",
+        json(cookie, { name: "Carlos Menezes", cnhCategory: "E", cnhDue: "2027-06-01" }),
+      )
+    ).json();
+    const client = await (
+      await app.request("/api/clients", json(cookie, { name: "Indústrias Horizonte" }))
+    ).json();
+    const load = await (
+      await app.request(
+        "/api/loads",
+        json(cookie, {
+          clientId: client.id,
+          description: "Paletes de cerâmica",
+          origin: "São Paulo/SP",
+          destination: "Campinas/SP",
+          weightKg: 8000,
+          valueCents: 1000000,
+        }),
+      )
+    ).json();
+    const heavy = await (
+      await app.request(
+        "/api/loads",
+        json(cookie, { clientId: client.id, description: "Bobina de aço", weightKg: 30000 }),
+      )
+    ).json();
+
+    // painel conversa com frota: licenciamento vencendo entra no alerta
+    const dashboard = await (
+      await app.request("/api/dashboard", { headers: { Cookie: cookie } })
+    ).json();
+    const licensingAlert = dashboard.alerts.find((a: Row) => a.kind === "licenciamento");
+    expect(licensingAlert.state).toBe("vencendo");
+
+    // financeiro conversa com viagem: tabela configurada e frete sugerido
+    const tablePut = await app.request("/api/freight-table", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ baseCents: 45000, perKmCents: 420, perKgCents: 18, minCents: 65000 }),
+    });
+    expect(tablePut.status).toBe(200);
+    const calc = await (
+      await app.request("/api/freight/calculate", json(cookie, { distanceKm: 98, weightKg: 8000 }))
+    ).json();
+    expect(calc.freightCents).toBe(45000 + 420 * 98 + 18 * 8000);
+
+    // capacidade recusa carga acima do limite do veículo
+    const over = await app.request(
+      "/api/trips",
+      json(cookie, { vehicleId: vehicle.id, driverId: driver.id, loadIds: [heavy.id] }),
+    );
+    expect(over.status).toBe(409);
+
+    // viagem montada com a carga pendente e o frete calculado
+    const tripRes = await app.request(
+      "/api/trips",
+      json(cookie, {
+        vehicleId: vehicle.id,
+        driverId: driver.id,
+        origin: "São Paulo/SP",
+        destination: "Campinas/SP",
+        departureAt: "2026-12-13",
+        promisedAt: "2026-12-14",
+        distanceKm: 98,
+        freightCents: calc.freightCents,
+        loadIds: [load.id],
+      }),
+    );
+    expect(tripRes.status).toBe(201);
+    const trip = await tripRes.json();
+
+    // cargas conversam com viagem: pendente virou alocada; lista mostra peso e eventos
+    let loads = await (await app.request("/api/loads", { headers: { Cookie: cookie } })).json();
+    expect(loads.loads.find((l: Row) => l.id === load.id).status).toBe("alocada");
+    let trips = await (await app.request("/api/trips", { headers: { Cookie: cookie } })).json();
+    const listed = trips.trips[0];
+    expect(listed.loads[0].description).toBe("Paletes de cerâmica");
+    expect(listed.weightKg).toBe(8000);
+    expect(listed.events[0].status).toBe("planejada");
+    expect(listed.driverName).toBe("Carlos Menezes");
+
+    // rastreio conversa com frota: em trânsito põe o veículo em viagem
+    for (const status of ["carregando", "em_transito"]) {
+      const res = await app.request(`/api/trips/${trip.id}/status`, json(cookie, { status }));
+      expect(res.status).toBe(200);
+    }
+    let vehicles = await (
+      await app.request("/api/vehicles", { headers: { Cookie: cookie } })
+    ).json();
+    expect(vehicles.vehicles[0].status).toBe("em_viagem");
+
+    // documentos conversam com viagens: CT-e vinculado aparece com a placa
+    const keyBase = "3526121234567800019057001000018452100018452";
+    let sum = 0;
+    let weight = 2;
+    for (let i = 42; i >= 0; i--) {
+      sum += Number(keyBase[i]) * weight;
+      weight = weight === 9 ? 2 : weight + 1;
+    }
+    const dv = sum % 11 <= 1 ? 0 : 11 - (sum % 11);
+    const doc = await (
+      await app.request(
+        "/api/fiscal",
+        json(cookie, {
+          tripId: trip.id,
+          kind: "cte",
+          accessKey: keyBase + dv,
+          number: "18452",
+          series: "1",
+          issuer: "Transportes Jornada",
+          taker: "Indústrias Horizonte",
+          valueCents: calc.freightCents,
+          taxCents: 27619,
+        }),
+      )
+    ).json();
+    const fiscal = await (await app.request("/api/fiscal", { headers: { Cookie: cookie } })).json();
+    expect(fiscal.docs[0].plate).toBe("BRA2E19");
+    expect(fiscal.docs[0].status).toBe("registrada");
+    void doc;
+
+    // entrega com recebedor libera veículo e fecha a carga
+    const deliver = await app.request(
+      `/api/trips/${trip.id}/status`,
+      json(cookie, { status: "entregue", receiverName: "Paulo Serra" }),
+    );
+    expect(deliver.status).toBe(200);
+    vehicles = await (await app.request("/api/vehicles", { headers: { Cookie: cookie } })).json();
+    expect(vehicles.vehicles[0].status).toBe("disponivel");
+    loads = await (await app.request("/api/loads", { headers: { Cookie: cookie } })).json();
+    expect(loads.loads.find((l: Row) => l.id === load.id).status).toBe("entregue");
+
+    // custos conversam com relatório: margem = frete − custos
+    await app.request(
+      "/api/trip-costs",
+      json(cookie, { tripId: trip.id, kind: "combustivel", amountCents: 109800 }),
+    );
+    const report = await (
+      await app.request("/api/report?from=2026-12-01&to=2026-12-31", {
+        headers: { Cookie: cookie },
+      })
+    ).json();
+    expect(report.freightCents).toBe(calc.freightCents);
+    expect(report.marginCents).toBe(calc.freightCents - 109800);
+    expect(report.byVehicle[0].name).toBe("BRA2E19");
+    expect(report.delivered).toBe(1);
+
+    // cobrança parcial conversa com viagem e com cliente
+    const charge = await (
+      await app.request(
+        "/api/freight-charges",
+        json(cookie, {
+          tripId: trip.id,
+          clientId: client.id,
+          amountCents: calc.freightCents,
+          dueDate: "2027-01-10",
+        }),
+      )
+    ).json();
+    const pay = await app.request(
+      `/api/freight-charges/${charge.id}/pay`,
+      json(cookie, { provider: "pix", amountCents: calc.freightCents / 2, installments: 2 }),
+    );
+    expect(pay.status).toBe(200);
+    await app.request(
+      `/api/freight-charges/${charge.id}/receive`,
+      json(cookie, { amountCents: calc.freightCents / 2 }),
+    );
+    const charges = await (
+      await app.request("/api/freight-charges", { headers: { Cookie: cookie } })
+    ).json();
+    expect(charges.charges[0].status).toBe("parcial");
+    expect(charges.charges[0].openCents).toBe(calc.freightCents / 2);
+
+    // remarcar pelo cancelamento: carga volta a pendente e veículo segue disponível
+    const load2 = await (
+      await app.request(
+        "/api/loads",
+        json(cookie, { clientId: client.id, description: "Fardo de algodão", weightKg: 5000 }),
+      )
+    ).json();
+    const trip2Res = await app.request(
+      "/api/trips",
+      json(cookie, {
+        vehicleId: vehicle.id,
+        driverId: driver.id,
+        origin: "São Paulo/SP",
+        destination: "Sorocaba/SP",
+        freightCents: 90000,
+        loadIds: [load2.id],
+      }),
+    );
+    expect(trip2Res.status).toBe(201);
+    const trip2 = await trip2Res.json();
+    const cancel = await app.request(
+      `/api/trips/${trip2.id}/status`,
+      json(cookie, { status: "cancelada" }),
+    );
+    expect(cancel.status).toBe(200);
+    loads = await (await app.request("/api/loads", { headers: { Cookie: cookie } })).json();
+    expect(loads.loads.find((l: Row) => l.id === load2.id).status).toBe("pendente");
+    vehicles = await (await app.request("/api/vehicles", { headers: { Cookie: cookie } })).json();
+    expect(vehicles.vehicles[0].status).toBe("disponivel");
+
+    // isolamento de contas: outra transportadora não vê nem move o que não é dela
+    const cookieB = await registerAs("outra@teste.example.com");
+    const tripsB = await (await app.request("/api/trips", { headers: { Cookie: cookieB } })).json();
+    expect(tripsB.trips).toHaveLength(0);
+    const cross = await app.request(
+      `/api/trips/${trip.id}/status`,
+      json(cookieB, { status: "carregando" }),
+    );
+    expect(cross.status).toBe(404);
+
+    // relogar persiste: sessão nova, dados intactos
+    await app.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Cookie: cookie },
+      body: "{}",
+    });
+    const login = await app.request(
+      "/api/auth/login",
+      json("", { email: "jornada@teste.example.com", password: "senha-de-teste-2026" }),
+    );
+    expect(login.status).toBe(200);
+    const cookieAgain = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+    trips = await (await app.request("/api/trips", { headers: { Cookie: cookieAgain } })).json();
+    expect(trips.trips).toHaveLength(2);
+    expect(trips.trips[0].plate).toBe("BRA2E19");
+
+    // plano limita a frota: essencial comporta 5 veículos
+    for (const plate of ["FRT7K42", "KLM3P88", "QWE5R61", "XYZ4C21"]) {
+      const res = await app.request("/api/vehicles", json(cookieAgain, { plate }));
+      expect(res.status).toBe(201);
+    }
+    const sixth = await app.request("/api/vehicles", json(cookieAgain, { plate: "AAA1A11" }));
+    expect(sixth.status).toBe(403);
+  });
+});

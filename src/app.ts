@@ -45,6 +45,8 @@ export function createApp(deps: AppDeps) {
       sameSite: "Lax",
       path: "/",
       maxAge: 30 * 86400,
+      // produção em https exige Secure; local http continua funcionando
+      secure: paymentEnv.appUrl.startsWith("https://"),
     });
   };
 

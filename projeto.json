@@ -1,1 +1,36 @@
-{"nome": "Trunva", "slug": "trunva", "descricao": "Transportadora: frota, motoristas, cargas, viagens com rastreio, CT-e/MDF-e, frete, custos e margem.", "paleta": ["#172554 campo-cobalto-profundo", "#1E3A8A cobalto-elevado", "#60A5FA destaque-rota", "#34D399 entregue-margem", "#F7F8FA fundo-app", "#FFFFFF superficie-app", "#E3E6EA borda-app", "#1A1D21 texto-app", "#5F6B7A texto-secundario-app", "#1D4ED8 acento-cobalto-app"], "fontes": ["Inter", "mono (chave CT-e e placa)"], "forma": "landing como rota horizontal da viagem sobre campo cobalto profundo (marcos de km na navegação, faixa CT-e/MDF-e em mono, conta desenhada frete−custos=margem e planos em faixas da rota); no app logado, lista de viagens com detalhe e linha do tempo ao lado, raio 6, selo de rota-nós na sidebar cobalto profundo, logo de rota com dois nós", "navegacao": "na landing, marcos de km ligados por linha de rota (km 0, km 48, km 98, km +); no app logado, sidebar larga em cobalto profundo à esquerda com selo rota-nós e grupos Operação/Frota/Gestão que vira barra inferior em cobalto profundo com Mais no celular; tela principal é a lista de viagens com detalhe e timeline sobre conteúdo neutro denso", "anti_padrao": ["topbar com abas horizontais no app", "coluna de navegação à direita", "rail estreito de ícones", "fundo branco dominante com filete colorido na landing", "grade de cards iguais de planos ou KPI", "hero em 2 colunas com screenshot", "inbox 3 colunas", "kanban genérico"], "campo": "cobalto profundo #172554/#1E3A8A dominante na landing e como selo na sidebar/barra inferior do app logado; conteúdo interno neutro enterprise #F7F8FA/branco com acento cobalto #1D4ED8", "divergencia_resolvida": "evoluiu o cobalto #1D4ED8 fino para campo cobalto profundo #172554/#1E3A8A dominante na landing e selo na sidebar do app logado, mantendo conteúdo interno neutro denso, Inter com números tabulares e fonte mono restrita à chave CT-e truncada e placa", "layout": "Landing sobre campo cobalto profundo (#172554/#1E3A8A) com marcos de km como navegação, linha de rota horizontal (vertical no 390px) origem→carregando→em trânsito→entregue com dados de exemplo rotulados, animação-assinatura em transform/opacity da carga percorrendo a rota e comprovante assentando no destino (desligada em prefers-reduced-motion), faixa CT-e/MDF-e com chave truncada em mono, conta desenhada frete−custos=margem e planos como faixas da rota; app logado com sidebar cobalto profundo com selo rota-nós e conteúdo neutro enterprise denso (Astro + Preact + Hono + node:sqlite)"}
+{
+  "nome": "Trunva",
+  "slug": "trunva",
+  "descricao": "Transportadora: frota, motoristas, cargas, viagens com rastreio, CT-e/MDF-e, frete, custos e margem.",
+  "paleta": [
+    "#0B2E35 tinta-petroleo-profundo (campo da landing e selo do app)",
+    "#0E7C86 teal-rota (ação, aba ativa, foco, rota desenhada)",
+    "#EEF4F4 campo-gelo (fundo do app)",
+    "#FFFFFF superficie-app",
+    "#D5E3E4 borda-app",
+    "#132A2F texto-sobre-gelo",
+    "#5B7175 texto-secundario-app",
+    "#F4A83F ambar-minimo (só alerta/vencendo)",
+    "#B42318 ruim (vencido/ocorrência)",
+    "#177245 ok (entregue/recebido)"
+  ],
+  "fontes": ["Space Grotesk (títulos, grotesk apertada)", "Work Sans (UI)", "JetBrains Mono (placa, chave CT-e, números de documento)"],
+  "forma": "command deck industrial de despacho: cabeçalho de duas linhas sobre petróleo, painéis densos em gelo com borda firme raio 8, cor de sinal escassa (teal só em ação e rota, âmbar só alerta), rota SVG que se desenha com marcador de viagem avançando origem→coleta→estrada→entrega, números em mono tabular",
+  "navegacao": "cabeçalho de despacho em duas linhas — linha 1 marca+busca global+CTA Nova viagem+conta/bandeiras; linha 2 abas de rota com contadores (Viagens, Cargas, Frota, Motoristas, Clientes, Financeiro, Documentos, Relatório, Plano); no celular barra inferior padrão + Mais",
+  "movimento": "rota da landing se desenha na rolagem (stroke-dashoffset ligado ao scroll) com marcador avançando e etapas Stepper assentando; contadores sobem uma vez; tudo transform/opacity, reversível e travado em prefers-reduced-motion",
+  "anti_padrao": [
+    "sidebar lateral no app logado",
+    "hero centralizado com gradiente roxo-azul e blob",
+    "cards SaaS clarinhos repetidos",
+    "grid+glow+aurora genérico",
+    "cobalto antigo, Inter, CTA preto",
+    "cartoon/pastel",
+    "rail estreito de ícones",
+    "inbox 3 colunas"
+  ],
+  "campo": "tinta petróleo #0B2E35 dominante na landing e no cabeçalho do app logado; conteúdo interno campo gelo #EEF4F4/branco com teal #0E7C86 escasso em ação e rota, âmbar apenas em alerta",
+  "divergencia_resolvida": "saiu do cobalto #172554/#1E3A8A com Inter e sidebar; entrou no petróleo #0B2E35 com teal rota #0E7C86, Space Grotesk/Work Sans/JetBrains Mono e navegação de despacho em duas linhas com abas de rota; movimento-assinatura agora é a rota que se desenha na rolagem",
+  "layout": "landing em petróleo com hero de rota SVG desenhando na rolagem e marcador avançando (origem→coleta→estrada→entrega), prova interativa de frete/capacidade usando a regra real do sistema, faixa CT-e/MDF-e em mono, equação frete−custos=margem, planos em faixas; app logado é command deck de despacho: cabeçalho petróleo de duas linhas sobre conteúdo gelo denso com tabelas tabulares",
+  "iconografia": "ícones só do lucide-preact (licença ISC registrada); logo é o Route do lucide branco em quadrado petróleo raio 8 com nó âmbar na rota; sem SVG artesanal, sem morphicons",
+  "fingerprint_conferido": "2026-12-20 contra fingerprints.md: difere em ≥4/6 de Velmia (sage/Fraunces/rail), Vekaro (grafite-vermelho/Archivo/barra segmentada), Habora (azul-noite/Sora/índice prédio), Mirton (terracota/Montserrat/masthead), Lelko (vinho-cobre/Newsreader/sidebar competência), Bancada, Orvik e Dia 20 — layout (cabeçalho despacho 2 linhas), tipografia (Space Grotesk/Work Sans/JetBrains Mono), cor (petróleo+teal+gelo), forma (rota desenhada+deck industrial), navegação (abas de rota com contadores) e movimento (draw-on-scroll) — 6/6"
+}

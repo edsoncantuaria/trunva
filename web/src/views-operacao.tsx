@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { del, formatDate, money, num, post, put, str, type Row } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
@@ -43,7 +43,15 @@ const NEXT: Record<string, string[]> = {
 
 const ACTIVE_STATUSES = new Set(["planejada", "carregando", "em_transito", "ocorrencia"]);
 
-export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) {
+export function TripsView({
+  lang,
+  data,
+  refresh,
+  notify,
+  navigate,
+  newTripSignal = 0,
+  onNewTripOpen,
+}: ViewProps & { newTripSignal?: number; onNewTripOpen?: () => void }) {
   const t = translator(lang);
   const trips = rows(data, "trips");
   const [selectedId, setSelectedId] = useState("");
@@ -53,6 +61,14 @@ export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) 
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [statusFor, setStatusFor] = useState<Row | null>(null);
+
+  useEffect(() => {
+    if (newTripSignal > 0) {
+      setCreating(true);
+      onNewTripOpen?.();
+    }
+    // reage só ao sinal do cabeçalho
+  }, [newTripSignal]);
 
   const dashboard = (data.dashboard ?? {}) as Row;
   const alerts = (dashboard.alerts as Row[] | undefined) ?? [];
@@ -75,6 +91,23 @@ export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) 
   const activeCount = trips.filter((trip) => ACTIVE_STATUSES.has(str(trip, "status"))).length;
   const incidentCount = trips.filter((trip) => str(trip, "status") === "ocorrencia").length;
   const deliveredCount = trips.filter((trip) => str(trip, "status") === "entregue").length;
+
+  // despacho do dia: contagens do dia corrente
+  const today = new Date().toISOString().slice(0, 10);
+  const departToday = trips.filter(
+    (trip) =>
+      str(trip, "departureAt").slice(0, 10) === today &&
+      !["entregue", "cancelada"].includes(str(trip, "status")),
+  ).length;
+  const dueToday = trips.filter(
+    (trip) =>
+      str(trip, "promisedAt").slice(0, 10) === today &&
+      !["entregue", "cancelada"].includes(str(trip, "status")),
+  ).length;
+  const transitCount = trips.filter((trip) => str(trip, "status") === "em_transito").length;
+  const deliveredToday = trips.filter(
+    (trip) => str(trip, "deliveredAt").slice(0, 10) === today,
+  ).length;
 
   const selected =
     filteredTrips.find((trip) => str(trip, "id") === selectedId) ?? filteredTrips[0] ?? null;
@@ -106,6 +139,29 @@ export function TripsView({ lang, data, refresh, notify, navigate }: ViewProps) 
           <button type="button" class="btn primary" onClick={() => setCreating(true)}>
             {t("newTrip")}
           </button>
+        </div>
+      </div>
+
+      <div class="dstrip" aria-label={t("dstripTitle")}>
+        <div class="dstrip-item tone-ok">
+          <span class="dstrip-count">{transitCount}</span>
+          <span class="dstrip-label">{statusLabel(lang, "em_transito")}</span>
+        </div>
+        <div class="dstrip-item">
+          <span class="dstrip-count">{departToday}</span>
+          <span class="dstrip-label">{t("dstripDepartures")}</span>
+        </div>
+        <div class={dueToday > 0 ? "dstrip-item tone-warn" : "dstrip-item"}>
+          <span class="dstrip-count">{dueToday}</span>
+          <span class="dstrip-label">{t("dstripDue")}</span>
+        </div>
+        <div class={incidentCount > 0 ? "dstrip-item tone-bad" : "dstrip-item"}>
+          <span class="dstrip-count">{incidentCount}</span>
+          <span class="dstrip-label">{t("incidents")}</span>
+        </div>
+        <div class="dstrip-item">
+          <span class="dstrip-count">{deliveredToday}</span>
+          <span class="dstrip-label">{t("dstripDelivered")}</span>
         </div>
       </div>
 

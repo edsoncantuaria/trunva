@@ -1,4 +1,5 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { CircleCheck } from "lucide-preact";
 import { money, num, str, type Row } from "./api";
 import { statusLabel, translator, type Lang } from "./i18n";
 import { Logo } from "./ui";
@@ -11,113 +12,234 @@ interface LandingProps {
   onSignIn: () => void;
 }
 
+/** Tabela e capacidade de exemplo — as mesmas regras do sistema (base + km + kg, mínimo). */
+const SAMPLE_TABLE = { baseCents: 45000, perKmCents: 420, perKgCents: 18, minCents: 65000 };
+const SAMPLE_CAPACITY_KG = 27000;
+const SAMPLE_KM = 98;
+const SAMPLE_KG = 8200;
+
+function sampleFreightCents(km: number, kg: number): number {
+  const km2 = Number.isFinite(km) && km > 0 ? km : 0;
+  const kg2 = Number.isFinite(kg) && kg > 0 ? kg : 0;
+  const raw =
+    SAMPLE_TABLE.baseCents +
+    Math.round(SAMPLE_TABLE.perKmCents * km2) +
+    Math.round(SAMPLE_TABLE.perKgCents * kg2);
+  return Math.max(raw, SAMPLE_TABLE.minCents);
+}
+
 const STAGES = [
   {
     key: "planejada",
     km: "km 0",
+    nameKey: "ldStageOrigin",
     place: "São Paulo/SP",
     noteKey: "stageOriginNote",
+    at: 0,
   },
   {
     key: "carregando",
     km: "km 12",
-    place: "Doca 2",
+    nameKey: "ldStagePickup",
+    place: "Doca 2 · coleta",
     noteKey: "stageLoadingNote",
+    at: 0.34,
   },
   {
     key: "em_transito",
     km: "km 54",
+    nameKey: "ldStageRoad",
     place: "Rod. Anhanguera",
     noteKey: "stageTransitNote",
+    at: 0.67,
   },
   {
     key: "entregue",
     km: "km 98",
+    nameKey: "ldStageDelivery",
     place: "Campinas/SP",
     noteKey: "stageDeliveredNote",
+    at: 1,
   },
 ] as const;
 
-function StageIcon({ stage }: { stage: (typeof STAGES)[number]["key"] }) {
-  if (stage === "planejada") {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" />
-        <circle cx="8" cy="8" r="2" fill="currentColor" />
-      </svg>
-    );
-  }
-  if (stage === "carregando") {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-        <rect
-          x="2.5"
-          y="4"
-          width="11"
-          height="9"
-          rx="1.5"
-          stroke="currentColor"
-          stroke-width="1.5"
-        />
-        <path d="M5.5 4V2.5h5V4" stroke="currentColor" stroke-width="1.5" />
-      </svg>
-    );
-  }
-  if (stage === "em_transito") {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-        <path
-          d="M2.5 8h9.5m0 0-3-3m3 3-3 3"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <path
-        d="M3.5 8.5 6.5 11.5 12.5 4.5"
-        stroke="currentColor"
-        stroke-width="1.7"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-  );
-}
+const ROUTE_PATH = "M 40 250 C 200 60, 330 272, 500 172 C 620 102, 730 62, 958 122";
+const NODE_FRACTIONS = [0, 0.34, 0.67, 1];
+const COUNTERS = [
+  { target: 98, suffix: " km", labelKey: "ldCountKm" },
+  { target: 44, suffix: "", labelKey: "ldCountDigits" },
+  { target: 12, suffix: "x", labelKey: "ldCountInstallments" },
+  { target: 30, suffix: " dias", labelKey: "ldCountDays" },
+];
 
 export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: LandingProps) {
   const t = translator(lang);
-  const [selectedStage, setSelectedStage] = useState<number>(2);
-  const active = STAGES[selectedStage] ?? STAGES[2];
+  const boardRef = useRef<HTMLDivElement>(null);
+  const pathRef = useRef<SVGPathElement>(null);
+  const heroCopyRef = useRef<HTMLDivElement>(null);
+  const [nodes, setNodes] = useState<{ x: number; y: number }[]>([]);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [counted, setCounted] = useState(false);
+  const [km, setKm] = useState(String(SAMPLE_KM));
+  const [kg, setKg] = useState(String(SAMPLE_KG));
+
+  const reduced = () =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // nós da rota posicionados pela geometria real do caminho
+  useEffect(() => {
+    const path = pathRef.current;
+    if (!path) return;
+    const len = path.getTotalLength();
+    const points = NODE_FRACTIONS.map((f) => {
+      const point = path.getPointAtLength(len * f);
+      return { x: point.x, y: point.y };
+    });
+    setNodes(points);
+    const svg = path.ownerSVGElement;
+    if (svg) svg.style.setProperty("--route-len", String(Math.ceil(len)));
+  }, []);
+
+  // rota que se desenha: chegada desenha um trecho, a rolagem completa a rota
+  // (código próprio; travado em reduced-motion)
+  const [introP, setIntroP] = useState(0);
+  useEffect(() => {
+    if (reduced()) {
+      setIntroP(1);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 1100);
+      setIntroP(0.35 * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const [scrollP, setScrollP] = useState(0);
+  useEffect(() => {
+    if (reduced()) return;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const vh = window.innerHeight || 800;
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY ?? doc.scrollTop;
+      // completa ao rolar ~45% de uma viewport
+      setScrollP(Math.min(1, Math.max(0, scrollTop / (vh * 0.45))));
+    };
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+  const progress = reduced() ? 1 : Math.max(introP, scrollP);
+
+  // posição do marcador + traço desenhado
+  useEffect(() => {
+    const path = pathRef.current;
+    const board = boardRef.current;
+    if (!path || !board || nodes.length === 0) return;
+    const len = path.getTotalLength();
+    const point = path.getPointAtLength(len * progress);
+    board.style.setProperty("--route-rest", String(len * (1 - progress)));
+    board.style.setProperty("--marker-x", `${point.x}px`);
+    board.style.setProperty("--marker-y", `${point.y}px`);
+  }, [progress, nodes]);
+
+  // contadores sobem uma vez quando entram na tela
+  useEffect(() => {
+    const host = heroCopyRef.current;
+    if (!host) return;
+    if (reduced()) {
+      setCounted(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setCounted(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
+
+  const activeFromProgress = (() => {
+    let idx = 0;
+    STAGES.forEach((stage, i) => {
+      if (progress >= stage.at - 0.02) idx = i;
+    });
+    return idx;
+  })();
+  const active = pinned ?? activeFromProgress;
+  const activeStage = STAGES[active] ?? STAGES[0];
+
+  const kmNumber = Number(km.replace(",", "."));
+  const kgNumber = Number(kg.replace(",", "."));
+  const freight = sampleFreightCents(kmNumber, kgNumber);
+  const minApplied =
+    SAMPLE_TABLE.baseCents +
+      Math.round(SAMPLE_TABLE.perKmCents * Math.max(kmNumber, 0)) +
+      Math.round(SAMPLE_TABLE.perKgCents * Math.max(kgNumber, 0)) <
+    SAMPLE_TABLE.minCents;
+  const capPct = Math.min(100, (Math.max(kgNumber, 0) / SAMPLE_CAPACITY_KG) * 100);
+  const overCapacity = Math.max(kgNumber, 0) > SAMPLE_CAPACITY_KG;
+
+  const counterValue = (target: number) => {
+    if (!counted) return 0;
+    if (reduced()) return target;
+    return Math.round(target * ease(displayTick));
+  };
+  const [displayTick, setDisplayTick] = useState(0);
+  useEffect(() => {
+    if (!counted || reduced()) return;
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 900);
+      setDisplayTick(p);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [counted]);
+  const ease = (v: number) => 1 - Math.pow(1 - v, 3);
 
   return (
     <div class="landing">
       <header class="landing-head">
         <Logo />
-        <nav class="km-nav" aria-label={t("kmNavLabel")}>
-          <a href="#rota" class="km-link">
-            <span class="km-dot" aria-hidden="true" />
-            <span class="km-tag tabular">km 0</span>
-            <span>{t("heroTrips")}</span>
+        <nav class="ld-nav" aria-label={t("ldNavLabel")}>
+          <a href="#rota">
+            <span class="ld-nav-dot" aria-hidden="true" />
+            {t("ldNavRoute")}
           </a>
-          <a href="#fiscal" class="km-link">
-            <span class="km-dot" aria-hidden="true" />
-            <span class="km-tag tabular">km 48</span>
-            <span>{t("heroFiscal")}</span>
+          <a href="#prova">
+            <span class="ld-nav-dot" aria-hidden="true" />
+            {t("ldNavProof")}
           </a>
-          <a href="#margem" class="km-link">
-            <span class="km-dot" aria-hidden="true" />
-            <span class="km-tag tabular">km 98</span>
-            <span>{t("margin")}</span>
+          <a href="#documentos">
+            <span class="ld-nav-dot" aria-hidden="true" />
+            {t("tabDocs")}
           </a>
-          <a href="#planos" class="km-link">
-            <span class="km-dot" aria-hidden="true" />
-            <span class="km-tag tabular">km +</span>
-            <span>{t("plans")}</span>
+          <a href="#planos">
+            <span class="ld-nav-dot" aria-hidden="true" />
+            {t("plans")}
           </a>
         </nav>
         <div class="head-actions">
@@ -129,153 +251,240 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
       </header>
 
       <main class="landing-main">
-        <section id="rota" class="route-hero">
-          <div class="route-hero-copy">
+        <section id="rota" class="ld-hero">
+          <div class="ld-hero-copy" ref={heroCopyRef}>
+            <span class="sample-pill">{t("sampleTrip")}</span>
             <h1>{t("tagline")}</h1>
-            <p class="landing-sub">{t("heroSub")}</p>
+            <p class="ld-hero-sub">{t("heroSub")}</p>
             <div class="landing-cta">
               <button type="button" class="btn landing-primary" onClick={onCreateAccount}>
                 {t("createAccount")}
               </button>
             </div>
+            <div class="ld-hero-specs">
+              {COUNTERS.map((counter) => (
+                <span key={counter.labelKey}>
+                  <strong class="tabular">
+                    {counterValue(counter.target)}
+                    {counter.suffix}
+                  </strong>
+                  {t(counter.labelKey)}
+                </span>
+              ))}
+            </div>
           </div>
 
-          <div class="route-board" aria-label={t("routeProgress")}>
-            <div class="route-manifest">
-              <div class="route-manifest-left">
-                <span class="route-sample-pill">{t("sampleTrip")}</span>
-                <strong class="route-corridor">São Paulo/SP → Campinas/SP</strong>
-                <span class="route-specs tabular">98 km · 8.200 kg</span>
+          <div class="route-board" ref={boardRef} aria-label={t("routeProgress")}>
+            <div class="route-board-head">
+              <div>
+                <span class="route-corridor">São Paulo/SP → Campinas/SP</span>
+                <span class="route-specs"> · 98 km · 8.200 kg</span>
               </div>
-              <div class="route-crew">
-                <span class="route-crew-item">
-                  <span class="crew-label">{t("plate")}</span>
-                  <code class="mono plate-tag">BRA2E19</code>
-                </span>
-                <span class="crew-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span class="route-crew-item">
-                  <span class="crew-label">{t("driver")}</span>
-                  <strong>Carlos Menezes</strong>
-                </span>
-              </div>
+              <code class="plate-tag">BRA2E19</code>
             </div>
 
-            <div class="route-stage">
-              <div class="route-rail" aria-hidden="true">
-                <span class="route-rail-base" />
-                <span class="route-rail-pulse" />
-                <span class="cargo-runner">
-                  <svg viewBox="0 0 28 16" width="28" height="16" fill="none">
-                    <rect x="1" y="2" width="17" height="10" rx="2" fill="#60A5FA" />
-                    <path d="M18 5h4.5L26 8.5V12h-8V5Z" fill="#DBEAFE" />
+            <div class="route-svg-wrap">
+              <svg
+                class="route-svg"
+                viewBox="0 0 1000 300"
+                role="img"
+                aria-label={t("routeProgress")}
+              >
+                <path
+                  id="ld-route-base"
+                  class="route-base"
+                  d={ROUTE_PATH}
+                  fill="none"
+                  stroke-width="2.5"
+                />
+                <path
+                  ref={pathRef}
+                  class="route-draw"
+                  d={ROUTE_PATH}
+                  fill="none"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+                <text class="ld-loop-text" aria-hidden="true">
+                  <textPath href="#ld-route-base" startOffset="1%">
+                    TRUNVA · RASTREIO · CAPACIDADE · CT-e · MDF-e · FRETE · MARGEM · TRUNVA ·
+                    RASTREIO · CAPACIDADE ·
+                  </textPath>
+                </text>
+                {nodes.map((node, i) => (
+                  <g key={i}>
                     <circle
-                      cx="6"
-                      cy="13"
-                      r="2"
-                      fill="#0F172A"
-                      stroke="#93C5FD"
-                      stroke-width="1.2"
+                      class={
+                        progress >= NODE_FRACTIONS[i] - 0.02
+                          ? "route-node-dot passed"
+                          : "route-node-dot"
+                      }
+                      cx={node.x}
+                      cy={node.y}
+                      r="7"
                     />
-                    <circle
-                      cx="21.5"
-                      cy="13"
-                      r="2"
-                      fill="#0F172A"
-                      stroke="#93C5FD"
-                      stroke-width="1.2"
-                    />
-                  </svg>
-                </span>
-              </div>
-
-              <ol class="route-milestones">
-                {STAGES.map((stage, idx) => {
-                  const isSelected = selectedStage === idx;
-                  const isDestination = idx === STAGES.length - 1;
-                  return (
-                    <li key={stage.key} class={`milestone-item stage-${idx}`}>
-                      <button
-                        type="button"
-                        class={isSelected ? "milestone-btn active" : "milestone-btn"}
-                        aria-pressed={isSelected}
-                        onClick={() => setSelectedStage(idx)}
-                      >
-                        <span class="milestone-node" aria-hidden="true" />
-                        <span class="milestone-km tabular">{stage.km}</span>
-                        <span class="milestone-status">
-                          <StageIcon stage={stage.key} />
-                          <span>
-                            {idx === 0
-                              ? `${t("origin")} · ${statusLabel(lang, stage.key)}`
-                              : statusLabel(lang, stage.key)}
-                          </span>
-                        </span>
-                        <span class="milestone-place">{stage.place}</span>
-                      </button>
-                      {isDestination && (
-                        <div class="pod-seal" aria-hidden="true">
-                          <svg viewBox="0 0 16 16" width="13" height="13" fill="none">
-                            <path
-                              d="M3.5 8.5 6.5 11.5 12.5 4.5"
-                              stroke="currentColor"
-                              stroke-width="1.8"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            />
-                          </svg>
-                          <span>{t("podLabel")}</span>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
+                    <text
+                      class="route-node-label"
+                      x={node.x}
+                      y={node.y - 34}
+                      text-anchor={i === 0 ? "start" : i === nodes.length - 1 ? "end" : "middle"}
+                    >
+                      {STAGES[i].km}
+                    </text>
+                    <text
+                      class={
+                        progress >= NODE_FRACTIONS[i] - 0.02
+                          ? "route-node-name"
+                          : "route-node-name dim"
+                      }
+                      x={node.x}
+                      y={node.y + 28}
+                      text-anchor={i === 0 ? "start" : i === nodes.length - 1 ? "end" : "middle"}
+                    >
+                      {STAGES[i].place.split(" · ")[0]}
+                    </text>
+                  </g>
+                ))}
+                <g class="route-marker">
+                  <circle r="11" fill="#ffffff" />
+                  <circle r="7" fill="#0e7c86" />
+                  <circle r="2.6" fill="#f4a83f" />
+                </g>
+              </svg>
             </div>
+
+            <ol class="route-steps-ld" aria-label={t("ldStepperLabel")}>
+              {STAGES.map((stage, idx) => {
+                return (
+                  <li key={stage.key} class="step-item">
+                    <button
+                      type="button"
+                      class={idx === active ? "step-btn active" : "step-btn"}
+                      aria-pressed={idx === active}
+                      aria-label={`${statusLabel(lang, stage.key)} · ${stage.km}`}
+                      onClick={() => setPinned(idx === pinned ? null : idx)}
+                    >
+                      <span class="step-index tabular">{idx + 1}</span>
+                      <span class="step-name">
+                        {idx === 0
+                          ? `${t(stage.nameKey)} · ${statusLabel(lang, stage.key)}`
+                          : statusLabel(lang, stage.key)}
+                      </span>
+                      <span class="step-km">
+                        {stage.km} · {t(stage.nameKey)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
 
             <div class="route-stage-note" aria-live="polite">
-              <span class="stage-note-km tabular">{active.km}</span>
-              <strong class="stage-note-title">{statusLabel(lang, active.key)}</strong>
-              <span class="stage-note-text">{t(active.noteKey)}</span>
+              <span class="stage-note-km">{activeStage.km}</span>
+              <strong class="stage-note-title">{statusLabel(lang, activeStage.key)}</strong>
+              <span class="stage-note-text">{t(activeStage.noteKey)}</span>
             </div>
           </div>
         </section>
 
-        <section class="route-closure" aria-label={`${t("heroFiscal")} · ${t("heroMargin")}`}>
-          <div id="fiscal" class="fiscal-band">
+        <section id="prova" class="ld-proof" aria-label={t("ldProofTitle")}>
+          <div class="proof-card">
+            <div class="proof-card-head">
+              <h2>{t("ldFreightTitle")}</h2>
+              <span class="sample-pill">{t("sampleCalc")}</span>
+            </div>
+            <label class="proof-field">
+              <span>{t("distance")}</span>
+              <input
+                inputMode="decimal"
+                value={km}
+                onInput={(e) => setKm((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <label class="proof-field">
+              <span>{t("weight")}</span>
+              <input
+                inputMode="decimal"
+                value={kg}
+                onInput={(e) => setKg((e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <div class="proof-out">
+              <span class="proof-out-label">{t("ldFreightOut")}</span>
+              <strong class="proof-out-value">{money(freight, lang)}</strong>
+            </div>
+            <p class="proof-hint">
+              {minApplied ? <strong>{t("ldMinApplied")}</strong> : t("ldFreightFormula")}
+            </p>
+          </div>
+
+          <div class="proof-card">
+            <div class="proof-card-head">
+              <h2>{t("ldCapTitle")}</h2>
+              <span class="sample-pill">{t("sampleTrip")}</span>
+            </div>
+            <p class="proof-hint">
+              {t("ldCapOf", {
+                kg: Math.max(kgNumber, 0).toLocaleString(
+                  lang === "pt" ? "pt-BR" : lang === "en" ? "en-US" : "es-ES",
+                ),
+                cap: SAMPLE_CAPACITY_KG.toLocaleString(
+                  lang === "pt" ? "pt-BR" : lang === "en" ? "en-US" : "es-ES",
+                ),
+              })}
+            </p>
+            <div
+              class="cap-track"
+              role="img"
+              aria-label={`${t("ldCapTitle")}: ${Math.round(capPct)}%`}
+            >
+              <span
+                class={overCapacity ? "cap-fill over" : "cap-fill"}
+                style={{ width: `${capPct}%` }}
+              />
+            </div>
+            <div class="cap-scale">
+              <span>0 kg</span>
+              <span>{SAMPLE_CAPACITY_KG.toLocaleString(lang === "pt" ? "pt-BR" : "en-US")} kg</span>
+            </div>
+            {overCapacity ? (
+              <p class="cap-verdict over">{t("ldCapOver")}</p>
+            ) : (
+              <p class="cap-verdict ok">{t("ldCapOk")}</p>
+            )}
+            <p class="proof-hint">{t("ldProofSub")}</p>
+          </div>
+        </section>
+
+        <section
+          id="documentos"
+          class="ld-closure"
+          aria-label={`${t("heroFiscal")} · ${t("heroMargin")}`}
+        >
+          <div class="fiscal-band">
             <div class="fiscal-band-head">
               <div class="fiscal-badges">
                 <span class="fiscal-badge">CT-e</span>
                 <span class="fiscal-badge">MDF-e</span>
               </div>
-              <span class="route-sample-pill">{t("sampleKey")}</span>
+              <span class="sample-pill">{t("sampleKey")}</span>
             </div>
-            <code class="mono fiscal-key">3526 0000 •••• •••• 0000 5700 1000 ••••</code>
+            <code class="fiscal-key">3526 0000 •••• •••• 0000 5700 1000 ••••</code>
             <span class="fiscal-status">
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" />
-                <path
-                  d="M5.2 8.2 7.2 10.2 11 6"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <CircleCheck size={15} strokeWidth={2} aria-hidden="true" />
               <span>{t("fiscalKeyCheck")}</span>
             </span>
           </div>
 
-          <div id="margem" class="margin-band">
+          <div class="margin-band">
             <div class="margin-band-head">
               <h2>{t("heroMargin")}</h2>
-              <span class="route-sample-pill">{t("sampleCalc")}</span>
+              <span class="sample-pill">{t("sampleCalc")}</span>
             </div>
             <div class="margin-equation">
               <div class="eq-term">
                 <span class="eq-label">{t("freight")}</span>
-                <strong class="eq-val tabular">{money(248000, lang)}</strong>
+                <strong class="eq-val tabular">{money(486000, lang)}</strong>
               </div>
               <span class="eq-op" aria-hidden="true">
                 −
@@ -285,27 +494,27 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
                   {t("costs")} · {statusLabel(lang, "combustivel")} · {statusLabel(lang, "pedagio")}{" "}
                   · {statusLabel(lang, "diaria")}
                 </span>
-                <strong class="eq-val tabular">{money(94000, lang)}</strong>
+                <strong class="eq-val tabular">{money(109800, lang)}</strong>
               </div>
               <span class="eq-op" aria-hidden="true">
                 =
               </span>
               <div class="eq-term eq-result">
                 <span class="eq-label">{t("margin")}</span>
-                <strong class="eq-val tabular">{money(154000, lang)}</strong>
+                <strong class="eq-val tabular">{money(376200, lang)}</strong>
               </div>
             </div>
           </div>
         </section>
 
-        <section id="planos" class="plan-routes">
-          <div class="plan-routes-head">
+        <section id="planos" class="ld-plans">
+          <div class="ld-plans-head">
             <h2>{t("plans")}</h2>
+            <p>{t("ldPlansSub")}</p>
           </div>
           <ol class="plan-lanes">
             {plans.map((plan, idx) => (
               <li key={str(plan, "key")} class={idx === 1 ? "plan-lane featured" : "plan-lane"}>
-                <span class="lane-node" aria-hidden="true" />
                 <div class="lane-info">
                   <h3>{str(plan, "name")}</h3>
                   <p class="lane-specs tabular">
@@ -322,6 +531,11 @@ export function Landing({ lang, plans, langPicker, onCreateAccount, onSignIn }: 
           </ol>
         </section>
       </main>
+
+      <footer class="landing-foot">
+        <span>Trunva · {t("ldFoot")}</span>
+        <span class="mono">v1.0</span>
+      </footer>
     </div>
   );
 }
