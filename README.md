@@ -1,41 +1,41 @@
 # Trunva
 
-Transportadora: frota, motoristas, cargas e viagens sob controle, com CT-e/MDF-e, frete, custos e margem na mesma operação.
+Carrier: fleet, drivers, loads and trips under control, with CT-e/MDF-e, freight, costs and margin in one operation.
 
-[English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
+**[English](README.md)** · [Português](README.pt-BR.md) · [Español](README.es.md)
 
-![Landing editorial clara com foto de carreta na estrada, etapas da viagem em texto, prova de frete e capacidade, CT-e/MDF-e e margem](capturas/landing-1440.png)
-![Despacho do dia: cabeçalho de duas linhas com abas de rota e contadores](capturas/viagens-1440.png)
-![Frota: veículos e manutenções](capturas/veiculos-1440.png)
-![Financeiro: frete, cobrança e custos](capturas/financeiro-1440.png)
-![Relatório por veículo e motorista](capturas/relatorio-1440.png)
+![Light editorial landing with a truck photo on the road, trip stages as text, freight and capacity proof, CT-e/MDF-e and margin](capturas/landing-1440.png)
+![Dispatch of the day: two-line header with route tabs and counters](capturas/viagens-1440.png)
+![Fleet: vehicles and maintenance](capturas/veiculos-1440.png)
+![Finances: freight, billing and costs](capturas/financeiro-1440.png)
+![Report by vehicle and driver](capturas/relatorio-1440.png)
 
-## Funcionalidades
+## Features
 
-- **Veículos** com foto, placa (Mercosul ou antiga, validada), tipo, capacidade em kg/m³, odômetro, licenciamento e seguro com alerta de vencimento, e **manutenção** preventiva/corretiva com custo e próximo vencimento por km ou data.
-- **Motoristas** com foto, CNH (categoria e validade com alerta), contato; motorista com CNH vencida não é escalado.
-- **Clientes/embarcadores** com logo e contato, e **cargas** com origem/destino, peso, volume, valor da mercadoria, prazo e foto.
-- **Viagens** com alocação de veículo, motorista e cargas (com trava de capacidade), status planejada → carregando → em trânsito → entregue (ou ocorrência/cancelada), **linha do tempo** de rastreio, ocorrência com foto e **comprovante de entrega** com foto e quem recebeu; entrega ou cancelamento libera o veículo e devolve as cargas.
-- **CT-e e MDF-e** registrados com chave de acesso de 44 dígitos validada (DV módulo 11), número, série, emitente, tomador, valores e impostos, vinculados à viagem. A **emissão oficial só acontece pelo provedor configurado** em `FISCAL_PROVIDER_URL`; sem provedor, o documento é só registrado e a emissão falha com erro claro — sem fingir autorização.
-- **Frete** pela tabela (base + por km + por kg, com mínimo), cobrança ao cliente com **parcial e 1–12x** por Pix, Stripe ou Mercado Pago (webhook assinado), **custos da viagem** (combustível, pedágio, diária) e **margem** por viagem.
-- **Relatório** de viagens, frete, custos e margem por período, veículo e motorista, com entregas no prazo.
-- **Planos** com limite de veículos e usuários, lembretes por e-mail (SMTP) de CNH, documento e manutenção vencendo.
-- Interface em português, inglês e espanhol, com componentes próprios (sem UI nativa visível), **cabeçalho de despacho em duas linhas** com busca global e abas de rota com contadores, e barra inferior no celular.
+- **Vehicles** with photo, plate (Mercosul or old format, validated), type, capacity in kg/m³, odometer, licensing and insurance with expiration alerts, and preventive/corrective **maintenance** with cost and next due by km or date.
+- **Drivers** with photo, driving license (category and expiration with alert) and contact; a driver with an expired license is not assigned.
+- **Clients/shippers** with logo and contact, and **loads** with origin/destination, weight, volume, cargo value, deadline and photo.
+- **Trips** with allocation of vehicle, driver and loads (with capacity lock), status planned → loading → in transit → delivered (or incident/cancelled), a tracking **timeline**, incidents with photo and **proof of delivery** with photo and receiver; delivery or cancellation frees the vehicle and returns the loads.
+- **CT-e and MDF-e** recorded with a validated 44-digit access key (modulus-11 check digit), number, series, issuer, taker, values and taxes, linked to the trip. **Official issuance only happens through the provider configured** in `FISCAL_PROVIDER_URL`; without a provider, the document is only recorded and issuance fails with a clear error — authorization is never faked.
+- **Freight** from the table (base + per km + per kg, with minimum), client billing with **partial payments and 1–12 installments** via Pix, Stripe or Mercado Pago (signed webhook), **trip costs** (fuel, tolls, daily allowance) and **margin** per trip.
+- **Report** of trips, freight, costs and margin by period, vehicle and driver, with on-time deliveries.
+- **Plans** limiting vehicles and users, email reminders (SMTP) for expiring licenses, documents and maintenance.
+- Interface in Portuguese, English and Spanish, with owned components (no visible native UI), a **two-line dispatch header** with global search and route tabs with counters, and a mobile bottom bar.
 
-## Identidade
+## Identity
 
-- Paleta: tinta petróleo `#0B2E35`, ação teal rota `#0E7C86`, campo gelo `#EEF4F4`, âmbar `#F4A83F` só em alerta.
-- Tipos: **Space Grotesk** nos títulos, **Work Sans** na interface, **JetBrains Mono** em placa, chave CT-e/MDF-e e números (fontes variáveis do Fontsource, empacotadas localmente).
-- Ícones: somente o pacote **lucide-preact** (licença ISC, incluída em `node_modules/lucide-preact`); o logotipo é o ícone Route do lucide em quadrado petróleo com nó âmbar — o mesmo desenho do `web/public/favicon.svg`. Sem biblioteca de ícones artesanal.
-- Movimento-assinatura: a landing abre com a **foto da carreta entrando em cena** e as etapas da viagem (origem → carregando → em trânsito → entregue) como texto interativo, com a faixa da foto acompanhando a etapa escolhida; tudo em transform/opacity e travado em `prefers-reduced-motion`.
+- Palette: deep petroleum `#0B2E35`, route teal `#0E7C86`, ice field `#EEF4F4`, amber `#F4A83F` for alerts only.
+- Type: **Space Grotesk** for headings, **Work Sans** for the interface, **JetBrains Mono** for plates, CT-e/MDF-e keys and numbers (variable fonts from Fontsource, bundled locally).
+- Icons: only the **lucide-preact** package (ISC license, included in `node_modules/lucide-preact`); the logo is the lucide Route icon on a petroleum square with an amber node — the same drawing as `web/public/favicon.svg`. No handmade icon library.
+- Signature motion: the landing opens with the **truck photo entering the scene** and the trip stages (origin → loading → in transit → delivered) as interactive text, with the photo banner following the chosen stage; everything in transform/opacity and locked under `prefers-reduced-motion`.
 
 ## Stack
 
-Astro + ilhas Preact (TypeScript) no front, Hono + `node:sqlite` no back, Vitest e Playwright. Sem serviço externo obrigatório: e-mail, pagamento e provedor fiscal são configurados por variáveis de ambiente e, sem configuração, a operação falha com erro claro — nunca com modo de demonstração.
+Astro + Preact islands (TypeScript) on the front, Hono + `node:sqlite` on the back, Vitest and Playwright. No mandatory external service: email, payment and fiscal provider are configured by environment variables and, without configuration, the operation fails with a clear error — never with a demo mode.
 
-## Como rodar
+## How to run
 
-Requer Node.js 22.5 ou mais novo.
+Requires Node.js 22.5 or newer.
 
 ```bash
 npm ci
@@ -43,40 +43,46 @@ npm run build
 npm start          # http://localhost:4173
 ```
 
-Para ver com dados fictícios rotulados (opcional, nunca ligado por padrão; o seed recusa `NODE_ENV=production`):
+To look around with labeled sample data (optional, never on by default; the seed refuses `NODE_ENV=production`):
 
 ```bash
 SEED_DEMO=1 npm start
 ```
 
-## Configuração
+The sample account created by the seed is `capturas@trunva.example.com` / `trunva-exemplo-2026`.
 
-Copie `.env.example` e defina no ambiente do processo:
+## Configuration
 
-| Variável | Para quê |
+Copy `.env.example` and set the process environment:
+
+| Variable | What for |
 | --- | --- |
-| `PORT`, `DATABASE_PATH`, `APP_URL` | Porta, arquivo SQLite e URL pública (links de recuperação). Em `APP_URL` https, o cookie de sessão ganha `Secure` |
-| `NODE_ENV` | Use `production` só em produção; com ele, o seed de exemplo recusa rodar |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Recuperação de senha e lembretes de vencimento |
-| `PIX_KEY`, `PIX_CITY` | Cobrança por Pix (copia e cola) |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Checkout e webhook da Stripe (`/api/webhooks/stripe`) |
-| `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` | Checkout e webhook do Mercado Pago (`/api/webhooks/mercadopago`) |
-| `FISCAL_PROVIDER_URL`, `FISCAL_PROVIDER_TOKEN` | Emissão oficial de CT-e/MDF-e pelo provedor |
+| `PORT`, `DATABASE_PATH`, `APP_URL` | Port, SQLite file and public URL (recovery links). With an https `APP_URL`, the session cookie gets `Secure` |
+| `NODE_ENV` | Use `production` only in production; with it, the sample seed refuses to run |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Password recovery and expiration reminders |
+| `PIX_KEY`, `PIX_CITY` | Pix billing (copy and paste) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe checkout and webhook (`/api/webhooks/stripe`) |
+| `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET` | Mercado Pago checkout and webhook (`/api/webhooks/mercadopago`) |
+| `FISCAL_PROVIDER_URL`, `FISCAL_PROVIDER_TOKEN` | Official CT-e/MDF-e issuance through the provider |
 
-## Verificação
+## Verification
 
 ```bash
 npm run check      # typecheck + lint + format:check
-npm test           # Vitest (domínio, fluxo e jornada entre telas)
+npm test           # Vitest (domain, flow and the cross-screen journey)
 npm run test:e2e   # Playwright
 npm run screenshots
 ```
 
-## Ecossistema
+## Ecosystem
 
-Funciona completo sozinho. Integração declarada, onde há fluxo real: pedido
-de cotação entra pelo hub de conversa (Ostiva) e vira carga/viagem aqui
-(`lead.criado`, `proposta.aceita`); status de entrega e frete cobrado saem
-como evento assinado pelo barramento de webhooks (Nuncia), por exemplo
-`cobranca.paga`. Hoje o produto é conectável pela API HTTP; o conector entre
-produtos ainda não está implementado e nenhuma tela depende dele.
+Runs fully on its own. Declared integration, where there is a real flow: a quote
+request enters through the conversation hub (Ostiva) and becomes a load/trip here
+(`lead.criado`, `proposta.aceita`); delivery status and billed freight go out as
+a signed event through the webhook bus (Nuncia), for example `cobranca.paga`.
+Today the product is connectable through the HTTP API; the connector between
+products is not implemented yet and no screen depends on it.
+
+## License
+
+[MIT](LICENSE) © Edson Cantuaria A. Neto

@@ -2,7 +2,7 @@
 
 Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e, flete, costos y margen en la misma operación.
 
-[English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
+[English](README.md) · [Português](README.pt-BR.md) · **[Español](README.es.md)**
 
 ![Landing editorial clara con foto de un camión en la carretera, etapas del viaje en texto, prueba de flete y capacidad, CT-e/MDF-e y margen](capturas/landing-1440.png)
 ![Despacho del día: cabecera de dos líneas con pestañas de ruta y contadores](capturas/viagens-1440.png)
@@ -12,8 +12,8 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 
 ## Funcionalidades
 
-- **Vehículos** con foto, patente (validada), tipo, capacidad en kg/m³, odómetro, licenciamiento y seguro con alerta de vencimiento, y **mantenimiento** preventivo/correctivo con costo y próximo vencimiento por km o fecha.
-- **Conductores** con foto, licencia (categoría y vencimiento con alerta) y contacto; un conductor con licencia vencida no se asigna.
+- **Vehículos** con foto, patente (Mercosur o antigua, validada), tipo, capacidad en kg/m³, odómetro, licenciamiento y seguro con alerta de vencimiento, y **mantenimiento** preventivo/correctivo con costo y próximo vencimiento por km o fecha.
+- **Conductores** con foto, licencia de conducir (categoría y vencimiento con alerta) y contacto; un conductor con licencia vencida no se asigna.
 - **Clientes/cargadores** con logo y contacto, y **cargas** con origen/destino, peso, volumen, valor de la mercadería, plazo y foto.
 - **Viajes** con asignación de vehículo, conductor y cargas (con control de capacidad), estado planificado → cargando → en tránsito → entregado (o incidencia/cancelado), **línea de tiempo** de rastreo, incidencia con foto y **comprobante de entrega** con foto y quién recibió; la entrega o cancelación libera el vehículo y devuelve las cargas.
 - **CT-e y MDF-e** registrados con clave de acceso de 44 dígitos validada (DV módulo 11), número, serie, emisor, tomador, valores e impuestos, vinculados al viaje. La **emisión oficial solo ocurre por el proveedor configurado** en `FISCAL_PROVIDER_URL`; sin proveedor, el documento solo se registra y la emisión falla con error claro — sin fingir autorización.
@@ -27,7 +27,7 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 - Paleta: tinta petróleo `#0B2E35`, acción teal ruta `#0E7C86`, campo hielo `#EEF4F4`, ámbar `#F4A83F` solo en alerta.
 - Tipos: **Space Grotesk** en títulos, **Work Sans** en la interfaz, **JetBrains Mono** en patente, clave CT-e/MDF-e y números (fuentes variables de Fontsource, empaquetadas localmente).
 - Íconos: solo el paquete **lucide-preact** (licencia ISC, incluida en `node_modules/lucide-preact`); el logotipo es el ícono Route de lucide en cuadrado petróleo con nodo ámbar — el mismo dibujo de `web/public/favicon.svg`. Sin biblioteca de íconos artesanal.
-- Movimiento-firma: la landing abre con la **foto del camión entrando en escena** y las etapas del viaje (origen → cargando → en tránsito → entregado) como texto interactivo, con el pie de la foto siguiendo la etapa elegida; todo en transform/opacity y bloqueado en `prefers-reduced-motion`.
+- Movimiento-firma: la landing abre con la **foto del camión entrando en escena** y las etapas del viaje (origen → cargando → en tránsito → entregado) como texto interactivo, con el pie de la foto siguiendo la etapa elegida; con transform/opacity y bloqueado en `prefers-reduced-motion`.
 
 ## Stack
 
@@ -48,6 +48,8 @@ Para ver con datos ficticios rotulados (opcional, nunca activado por defecto; el
 ```bash
 SEED_DEMO=1 npm start
 ```
+
+La cuenta de ejemplo creada por el seed es `capturas@trunva.example.com` / `trunva-exemplo-2026`.
 
 ## Configuración
 
@@ -71,3 +73,17 @@ npm test           # Vitest (dominio, flujo y jornada entre pantallas)
 npm run test:e2e   # Playwright
 npm run screenshots
 ```
+
+## Ecosistema
+
+Funciona completo por sí solo. Integración declarada, donde existe un flujo
+real: la solicitud de cotización entra por el hub de conversación (Ostiva) y se
+convierte en carga/viaje aquí (`lead.criado`, `proposta.aceita`); el estado de
+entrega y el flete cobrado salen como evento firmado por el bus de webhooks
+(Nuncia), por ejemplo `cobranca.paga`. Hoy el producto se puede conectar por la
+API HTTP; el conector entre productos todavía no está implementado y ninguna
+pantalla depende de él.
+
+## Licencia
+
+[MIT](LICENSE) © Edson Cantuaria A. Neto

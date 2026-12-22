@@ -2,7 +2,7 @@
 
 Transportadora: frota, motoristas, cargas e viagens sob controle, com CT-e/MDF-e, frete, custos e margem na mesma operação.
 
-[English](README.en.md) · [Español](README.es.md) · [Português](README.pt-BR.md)
+[English](README.md) · **[Português](README.pt-BR.md)** · [Español](README.es.md)
 
 ![Landing editorial clara com foto de carreta na estrada, etapas da viagem em texto, prova de frete e capacidade, CT-e/MDF-e e margem](capturas/landing-1440.png)
 ![Despacho do dia: cabeçalho de duas linhas com abas de rota e contadores](capturas/viagens-1440.png)
@@ -49,6 +49,8 @@ Para ver com dados fictícios rotulados (opcional, nunca ligado por padrão; o s
 SEED_DEMO=1 npm start
 ```
 
+A conta de exemplo criada pelo seed é `capturas@trunva.example.com` / `trunva-exemplo-2026`.
+
 ## Configuração
 
 Copie `.env.example` e defina no ambiente do processo:
@@ -71,3 +73,16 @@ npm test           # Vitest (domínio, fluxo e jornada entre telas)
 npm run test:e2e   # Playwright
 npm run screenshots
 ```
+
+## Ecossistema
+
+Funciona completo sozinho. Integração declarada, onde há fluxo real: pedido
+de cotação entra pelo hub de conversa (Ostiva) e vira carga/viagem aqui
+(`lead.criado`, `proposta.aceita`); status de entrega e frete cobrado saem
+como evento assinado pelo barramento de webhooks (Nuncia), por exemplo
+`cobranca.paga`. Hoje o produto é conectável pela API HTTP; o conector entre
+produtos ainda não está implementado e nenhuma tela depende dele.
+
+## Licença
+
+[MIT](LICENSE) © Edson Cantuaria A. Neto
