@@ -24,9 +24,9 @@ Transportista: flota, conductores, cargas y viajes bajo control, con CT-e/MDF-e,
 
 ## Identidad
 
-- Paleta: tinta petróleo `#0B2E35`, acción teal ruta `#0E7C86`, campo hielo `#EEF4F4`, ámbar `#F4A83F` solo en alerta.
-- Tipos: **Space Grotesk** en títulos, **Work Sans** en la interfaz, **JetBrains Mono** en patente, clave CT-e/MDF-e y números (fuentes variables de Fontsource, empaquetadas localmente).
-- Íconos: solo el paquete **lucide-preact** (licencia ISC, incluida en `node_modules/lucide-preact`); el logotipo es el ícono Route de lucide en cuadrado petróleo con nodo ámbar — el mismo dibujo de `web/public/favicon.svg`. Sin biblioteca de íconos artesanal.
+- Paleta: campo neutro claro `#F6F7F7` con superficies blancas y líneas de 1px, tinta grafito `#111A1C`, teal `#0E7C86` en acción, ruta y foco; petróleo `#072025` solo en el pie de la landing; ámbar solo en alerta.
+- Tipos: **Plus Jakarta Sans** en títulos e interfaz, **JetBrains Mono** en rótulos, patente, clave CT-e/MDF-e y números (fuentes variables de Fontsource, empaquetadas localmente).
+- Íconos: solo el paquete **lucide-preact** (licencia ISC, incluida en `node_modules/lucide-preact`); el logotipo es el ícono Route de lucide en cuadrado teal — el mismo dibujo de `web/public/favicon.svg`. Sin biblioteca de íconos artesanal.
 - Movimiento-firma: la landing abre con la **foto del camión entrando en escena** y las etapas del viaje (origen → cargando → en tránsito → entregado) como texto interactivo, con el pie de la foto siguiendo la etapa elegida; con transform/opacity y bloqueado en `prefers-reduced-motion`.
 
 ## Stack

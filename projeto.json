@@ -3,21 +3,26 @@
   "slug": "trunva",
   "descricao": "Transportadora: frota, motoristas, cargas, viagens com rastreio, CT-e/MDF-e, frete, custos e margem.",
   "paleta": [
-    "#0B2E35 tinta-petroleo-profundo (campo da landing e selo do app)",
-    "#0E7C86 teal-rota (ação, aba ativa, foco, rota desenhada)",
-    "#EEF4F4 campo-gelo (fundo do app)",
-    "#FFFFFF superficie-app",
-    "#D5E3E4 borda-app",
-    "#132A2F texto-sobre-gelo",
-    "#5B7175 texto-secundario-app",
-    "#F4A83F ambar-minimo (só alerta/vencendo)",
+    "#F6F7F7 campo-neutro (fundo)",
+    "#FFFFFF superficie",
+    "#F0F2F2 superficie-sutil",
+    "rgb(17 26 28 / 0.10) fio",
+    "#858F91 contorno-de-campo (3:1)",
+    "#111A1C tinta-grafite",
+    "#56666A texto-secundario",
+    "#0E7C86 teal-rota (ação, rota, foco); #0A6169 forte; #E2F0F1 realce",
+    "#072025 petroleo (só rodapé da landing)",
+    "#F4A83F / #7A4D05 / #FBF1DD ambar (só alerta/vencendo)",
     "#B42318 ruim (vencido/ocorrência)",
     "#177245 ok (entregue/recebido)"
   ],
-  "fontes": ["Space Grotesk (títulos, grotesk apertada)", "Work Sans (UI)", "JetBrains Mono (placa, chave CT-e, números de documento)"],
-  "forma": "command deck industrial de despacho: cabeçalho de duas linhas sobre petróleo, painéis densos em gelo com borda firme raio 8, cor de sinal escassa (teal só em ação e rota, âmbar só alerta), rota SVG que se desenha com marcador de viagem avançando origem→coleta→estrada→entrega, números em mono tabular",
+  "fontes": [
+    "Plus Jakarta Sans Variable (títulos e UI, 600/700, tracking negativo)",
+    "JetBrains Mono Variable (rótulos, placa, chave CT-e, números)"
+  ],
+  "forma": "editorial de despacho: superfícies brancas sobre campo neutro, fios de 1px, raio 3–4, listas e tabelas separadas por fios, etiquetas mono com fio, pills só em filtros, sombra contida em foto, razão de margem e camadas sobrepostas",
   "navegacao": "cabeçalho de despacho em duas linhas — linha 1 marca+busca global+CTA Nova viagem+conta/bandeiras; linha 2 abas de rota com contadores (Viagens, Cargas, Frota, Motoristas, Clientes, Financeiro, Documentos, Relatório, Plano); no celular barra inferior padrão + Mais",
-  "movimento": "rota da landing se desenha na rolagem (stroke-dashoffset ligado ao scroll) com marcador avançando e etapas Stepper assentando; contadores sobem uma vez; tudo transform/opacity, reversível e travado em prefers-reduced-motion",
+  "movimento": "foto da carreta entra em cena e o texto do hero sobe; etapa escolhida desenha o fio teal e atualiza a legenda da foto; barra de capacidade responde ao peso; hover de 2px em CTAs e planos; só transform/opacity nas animações e travado em prefers-reduced-motion",
   "anti_padrao": [
     "sidebar lateral no app logado",
     "hero centralizado com gradiente roxo-azul e blob",
@@ -28,9 +33,9 @@
     "rail estreito de ícones",
     "inbox 3 colunas"
   ],
-  "campo": "tinta petróleo #0B2E35 dominante na landing e no cabeçalho do app logado; conteúdo interno campo gelo #EEF4F4/branco com teal #0E7C86 escasso em ação e rota, âmbar apenas em alerta",
-  "divergencia_resolvida": "saiu do cobalto #172554/#1E3A8A com Inter e sidebar; entrou no petróleo #0B2E35 com teal rota #0E7C86, Space Grotesk/Work Sans/JetBrains Mono e navegação de despacho em duas linhas com abas de rota; movimento-assinatura agora é a rota que se desenha na rolagem",
-  "layout": "landing em petróleo com hero de rota SVG desenhando na rolagem e marcador avançando (origem→coleta→estrada→entrega), prova interativa de frete/capacidade usando a regra real do sistema, faixa CT-e/MDF-e em mono, equação frete−custos=margem, planos em faixas; app logado é command deck de despacho: cabeçalho petróleo de duas linhas sobre conteúdo gelo denso com tabelas tabulares",
-  "iconografia": "ícones só do lucide-preact (licença ISC registrada); logo é o Route do lucide branco em quadrado petróleo raio 8 com nó âmbar na rota; sem SVG artesanal, sem morphicons",
-  "fingerprint_conferido": "2026-12-20 contra fingerprints.md: difere em ≥4/6 de Velmia (sage/Fraunces/rail), Vekaro (grafite-vermelho/Archivo/barra segmentada), Habora (azul-noite/Sora/índice prédio), Mirton (terracota/Montserrat/masthead), Lelko (vinho-cobre/Newsreader/sidebar competência), Bancada, Orvik e Dia 20 — layout (cabeçalho despacho 2 linhas), tipografia (Space Grotesk/Work Sans/JetBrains Mono), cor (petróleo+teal+gelo), forma (rota desenhada+deck industrial), navegação (abas de rota com contadores) e movimento (draw-on-scroll) — 6/6"
+  "campo": "campo neutro claro #F6F7F7 e superfícies brancas na landing, no acesso e no app; teal #0E7C86 em ação e rota, petróleo só no rodapé da landing, âmbar apenas em alerta",
+  "divergencia_resolvida": "saiu do campo petróleo com as fontes antigas e painéis gelo de canto largo; entrou em superfícies neutras com fios, Plus Jakarta Sans/JetBrains Mono e raio 3–4, mantendo teal e a navegação de despacho",
+  "layout": "landing com topo flutuante, hero claro em duas colunas com foto da estrada em passe-partout, etapas da viagem em quatro colunas numeradas, prova de frete/capacidade em dois cartões, CT-e/MDF-e com razão frete−custos=margem, planos em linhas e rodapé petróleo; app com cabeçalho claro de duas linhas sobre conteúdo neutro",
+  "iconografia": "ícones só do lucide-preact (licença ISC registrada); logo é o Route do lucide branco em quadrado teal; sem SVG artesanal, sem morphicons",
+  "fingerprint_conferido": "2026-12-24, registrado depois da implementação. Contra Lelko repaginado: diferem layout, navegação e movimento; cor difere só em matiz (teal x esmeralda, ambos sobre neutro claro); tipografia e forma são iguais (referência de acabamento comum). Contra edsondev.com.br: diferem layout, cor, navegação e movimento. Linha do Trunva em _padrao/fingerprints.md pendente de atualização."
 }

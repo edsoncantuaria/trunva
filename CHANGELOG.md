@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 — 2026-12-24
+
+- Repaginada visual de landing, acesso e sistema: campo neutro claro, superfícies
+  brancas com fios de 1px, raio 3–4, teal como cor própria e petróleo só como
+  detalhe. Plus Jakarta Sans e JetBrains Mono no lugar de Space Grotesk e Work
+  Sans.
+- Topo flutuante na landing e no acesso, cabeçalho claro no app, listas e tabelas
+  separadas por fios, etiquetas mono, pills só em filtros; marca e favicon em
+  quadrado teal.
+- Ajustes de tela: ações e marca na mesma linha no celular, título de viagem sem
+  corte, aviso sem quebra estreita, mês do calendário sem maiúscula no meio e
+  confirmação sem fio duplicado. Contorno de campo com contraste 3:1.
+- Sem mudança de rota, API, banco, regra, texto ou tradução; capturas do README
+  regeneradas.
+
 ## 1.1.1 — 2026-12-24
 
 - Auditoria e fechamento: animações só em transform/opacity com curva natural e

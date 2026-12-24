@@ -209,8 +209,7 @@ export function Logo() {
   return (
     <span class="logo" aria-hidden="true">
       <span class="brand-tile">
-        <Route size={17} strokeWidth={2} />
-        <span class="brand-node" />
+        <Route size={18} strokeWidth={2.25} />
       </span>
       <strong>Trunva</strong>
     </span>

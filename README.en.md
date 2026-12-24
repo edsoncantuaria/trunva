@@ -24,9 +24,9 @@ Carrier: fleet, drivers, loads and trips under control, with CT-e/MDF-e, freight
 
 ## Identity
 
-- Palette: deep petroleum `#0B2E35`, route teal `#0E7C86`, ice field `#EEF4F4`, amber `#F4A83F` for alerts only.
-- Type: **Space Grotesk** for headings, **Work Sans** for the interface, **JetBrains Mono** for plates, CT-e/MDF-e keys and numbers (variable fonts from Fontsource, bundled locally).
-- Icons: only the **lucide-preact** package (ISC license, included in `node_modules/lucide-preact`); the logo is the lucide Route icon on a petroleum tile with an amber node — the same drawing as `web/public/favicon.svg`. No hand-made icon set.
+- Palette: light neutral field `#F6F7F7` with white surfaces and 1px hairlines, graphite ink `#111A1C`, teal `#0E7C86` for action, route and focus; petroleum `#072025` only in the landing footer; amber for alerts only.
+- Type: **Plus Jakarta Sans** for headings and interface, **JetBrains Mono** for small labels, plates, CT-e/MDF-e keys and numbers (variable fonts from Fontsource, bundled locally).
+- Icons: only the **lucide-preact** package (ISC license, included in `node_modules/lucide-preact`); the logo is the lucide Route icon on a teal square — the same drawing as `web/public/favicon.svg`. No hand-made icon set.
 - Signature motion: the landing opens with the **truck photo easing into view** and the trip stages (origin → loading → in transit → delivered) as interactive text, with the photo caption following the chosen stage; everything transform/opacity and locked under `prefers-reduced-motion`.
 
 ## Stack

@@ -1,13 +1,15 @@
 # Decisões
 
-- **Identidade 2026-12 (renovação)**: petróleo `#0B2E35` como campo dominante,
-  teal `#0E7C86` escasso em ação e rota, gelo `#EEF4F4` no conteúdo, âmbar só
-  alerta. Space Grotesk/Work Sans/JetBrains Mono (Fontsource variável, sem CDN).
-  Navegação de despacho em duas linhas com abas de rota e contadores — sem
-  sidebar. Movimento-assinatura: rota da landing desenhada na rolagem com
-  marcador avançando; tudo transform/opacity com reduced-motion travado.
-- **Ícones**: exclusivamente lucide-preact (ISC); logo é o Route em quadrado
-  petróleo com nó âmbar (mesmo desenho do favicon). Morphicons removido.
+- **Identidade 2026-12 (repaginada de acabamento)**: campo neutro `#F6F7F7`,
+  superfícies brancas, fios de 1px, raio 3–4, grafite `#111A1C`, teal `#0E7C86`
+  como cor própria, petróleo só no rodapé da landing, âmbar só alerta. Plus
+  Jakarta Sans e JetBrains Mono (Fontsource variável, sem CDN). O acabamento usa
+  o edsondev.com.br como referência, sem a cor dele. A navegação de despacho em
+  duas linhas com abas de rota e contadores permanece.
+- **Contorno de campo** `#858F91` (3:1 sobre branco); fios decorativos ficam em
+  10% de opacidade.
+- **Ícones**: exclusivamente lucide-preact (ISC); logo é o Route em quadrado teal
+  (mesmo desenho do favicon). Morphicons removido.
 - **Astro + ilhas Preact** no front e **Hono + node:sqlite** no back: um único
   processo Node serve API e arquivos estáticos, sem serviço externo obrigatório.
 - **CT-e/MDF-e**: o registro guarda chave (44 dígitos com DV módulo 11), número,
