@@ -1,7 +1,14 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import { dateStr, str, type Context } from "./context.js";
-import { COST_KINDS, chargeStatus, daysUntil, freightCents, maintenanceState } from "./domain.js";
+import {
+  COST_KINDS,
+  chargeStatus,
+  daysUntil,
+  freightCents,
+  isValidIsoDate,
+  maintenanceState,
+} from "./domain.js";
 import { createCharge } from "./payments.js";
 import { HttpError, id, nowIso, todaySP } from "./util.js";
 
@@ -163,11 +170,13 @@ export function registerFinanceiro(app: Hono, ctx: Context) {
         tripId: z.string().min(1),
         clientId: z.string().min(1),
         amountCents: z.number().int().min(100),
-        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        dueDate: z.string().refine(isValidIsoDate, "data inválida (AAAA-MM-DD)"),
       }),
     );
     own("trips", input.tripId, me.firmId);
     own("clients", input.clientId, me.firmId);
+    if (input.dueDate < today())
+      throw new HttpError(400, "O vencimento não pode estar no passado.");
     const chargeId = id("fch");
     db.run(
       `INSERT INTO freight_charges (id, firm_id, trip_id, client_id, amount_cents, due_date,
@@ -181,6 +190,26 @@ export function registerFinanceiro(app: Hono, ctx: Context) {
       nowIso(),
     );
     return c.json({ id: chargeId }, 201);
+  });
+
+  app.delete("/api/freight-charges/:id", (c) => {
+    const me = auth(c);
+    own("freight_charges", param(c), me.firmId);
+    const row = db.get<{ paidCents: number }>(
+      "SELECT paid_cents AS paidCents FROM freight_charges WHERE id=?",
+      param(c),
+    )!;
+    if (row.paidCents > 0)
+      throw new HttpError(409, "Cobrança com recebimento registrado não pode ser cancelada.");
+    db.tx(() => {
+      db.run(
+        "DELETE FROM charges WHERE firm_id=? AND purpose='freight' AND ref_id=? AND status='pending'",
+        me.firmId,
+        param(c),
+      );
+      db.run("DELETE FROM freight_charges WHERE id=?", param(c));
+    });
+    return c.json({ ok: true });
   });
 
   app.post("/api/freight-charges/:id/pay", async (c) => {
@@ -252,18 +281,17 @@ export function registerFinanceiro(app: Hono, ctx: Context) {
     });
   });
 
+  const costInput = z.object({
+    tripId: z.string().min(1),
+    kind: z.enum(COST_KINDS).default("combustivel"),
+    description: str(200),
+    amountCents: z.number().int().min(1),
+    spentAt: dateStr,
+  });
+
   app.post("/api/trip-costs", async (c) => {
     const me = auth(c);
-    const input = await body(
-      c,
-      z.object({
-        tripId: z.string().min(1),
-        kind: z.enum(COST_KINDS).default("combustivel"),
-        description: str(200),
-        amountCents: z.number().int().min(1),
-        spentAt: dateStr,
-      }),
-    );
+    const input = await body(c, costInput);
     own("trips", input.tripId, me.firmId);
     const costId = id("cst");
     db.run(
@@ -279,6 +307,24 @@ export function registerFinanceiro(app: Hono, ctx: Context) {
       nowIso(),
     );
     return c.json({ id: costId }, 201);
+  });
+
+  app.put("/api/trip-costs/:id", async (c) => {
+    const me = auth(c);
+    own("trip_costs", param(c), me.firmId);
+    const input = await body(c, costInput);
+    own("trips", input.tripId, me.firmId);
+    db.run(
+      `UPDATE trip_costs SET trip_id=?, kind=?, description=?, amount_cents=?, spent_at=?
+       WHERE id=?`,
+      input.tripId,
+      input.kind,
+      input.description,
+      input.amountCents,
+      input.spentAt || today(),
+      param(c),
+    );
+    return c.json({ ok: true });
   });
 
   app.delete("/api/trip-costs/:id", (c) => {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Db } from "./db.js";
 import { makeSender, mailEnvFrom, type MailEnv, type SendMail } from "./mail.js";
 import { paymentEnvFrom, type PaymentEnv } from "./payments.js";
+import { isValidIsoDate } from "./domain.js";
 import { HttpError } from "./util.js";
 
 export interface FiscalEnv {
@@ -32,6 +33,7 @@ export interface SessionUser {
   photo: string;
   firmName: string;
   firmLogo: string;
+  firmDocument: string;
   plan: string;
 }
 export const str = (max = 300) => z.string().trim().max(max).default("");
@@ -39,8 +41,7 @@ export const money = z.number().int().min(0).max(1_000_000_000);
 export const dateStr = z
   .string()
   .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "data AAAA-MM-DD")
-  .or(z.literal(""))
+  .refine((value) => value === "" || isValidIsoDate(value), "data inválida (AAAA-MM-DD)")
   .default("");
 export const photoStr = z.string().max(1_500_000).default("");
 
@@ -56,7 +57,8 @@ export function createContext(deps: AppDeps) {
     if (!cookie) throw new HttpError(401, "Entre na sua conta para continuar.");
     const row = db.get<SessionUser & { expiresAt: string }>(
       `SELECT u.id AS userId, u.firm_id AS firmId, u.name, u.email, u.role, u.photo,
-       f.name AS firmName, f.logo AS firmLogo, f.plan, s.expires_at AS expiresAt
+       f.name AS firmName, f.logo AS firmLogo, f.document AS firmDocument, f.plan,
+       s.expires_at AS expiresAt
        FROM sessions s JOIN users u ON u.id = s.user_id
        JOIN firms f ON f.id = u.firm_id WHERE s.token = ? AND u.active = 1`,
       cookie,

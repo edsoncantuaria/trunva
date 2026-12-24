@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { LogOut, Search } from "lucide-preact";
-import { api, num, post, str, type Row } from "./api";
+import { api, ApiError, isAbortError, num, post, str, type Row } from "./api";
 import { translator, type Lang } from "./i18n";
 import { Landing } from "./Landing";
-import { Logo, StateChevron } from "./ui";
+import { Logo, StateChevron, useLayer } from "./ui";
 import { LanguagePicker } from "./language-picker";
 import { ClientsView, DriversView, VehiclesView } from "./views-frota";
 import { FinanceView, ReportView } from "./views-gestao";
 import { PlanView } from "./views-plano";
 import { FiscalView } from "./views-fiscal";
-import { LoadsView, TripsView, type ToastAction, type ViewProps } from "./views-operacao";
+import {
+  LoadsView,
+  TripsView,
+  type ToastAction,
+  type ToastOptions,
+  type ViewProps,
+} from "./views-operacao";
 
 type View =
   "trips" | "loads" | "fiscal" | "vehicles" | "drivers" | "clients" | "finance" | "report" | "plan";
 type Screen = "landing" | "login" | "register" | "forgot" | "reset" | "app";
 
 interface ToastState {
+  id: number;
   message: string;
+  level: "info" | "success" | "error";
   action?: ToastAction;
 }
 
@@ -34,6 +42,7 @@ const NAV: { view: View; labelKey: string; short: string }[] = [
 
 /** Abas que saem da linha e entram no "Mais" quando a largura é intermediária. */
 const COLLAPSED_VIEWS: View[] = ["finance", "fiscal", "report", "plan"];
+const SESSION_KEY = "trunva-session";
 
 interface SearchHit {
   view: View;
@@ -100,12 +109,17 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(() =>
     new URLSearchParams(location.search).get("reset") ? "reset" : "landing",
   );
+  const [boot, setBoot] = useState<"idle" | "checking" | "error">(() =>
+    localStorage.getItem(SESSION_KEY) === "1" ? "checking" : "idle",
+  );
   const [view, setView] = useState<View>("trips");
   const [data, setData] = useState<ViewProps["data"]>({});
   const [plans, setPlans] = useState<Row[]>([]);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const toastSeq = useRef(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [navMoreOpen, setNavMoreOpen] = useState(false);
   const navMoreRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -113,16 +127,45 @@ export default function App() {
   const [indInstant, setIndInstant] = useState(true);
   const [form, setForm] = useState({ firmName: "", name: "", email: "", password: "" });
   const [error, setError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const [newTripSignal, setNewTripSignal] = useState(0);
+  const sessionRef = useRef(false);
+  const refreshSeq = useRef(0);
+  const refreshAbort = useRef<AbortController | null>(null);
 
-  const notify = useCallback((message: string, action?: ToastAction) => {
+  const dismissToast = useCallback(() => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    setToast({ message, action });
-    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+    toastTimer.current = null;
+    setToast(null);
   }, []);
+
+  const notify = useCallback((message: string, options?: ToastAction | ToastOptions) => {
+    const isAction =
+      options && "label" in options && typeof (options as ToastAction).onClick === "function";
+    let action: ToastAction | undefined;
+    let level: "info" | "success" | "error" = "success";
+    if (isAction) action = options as ToastAction;
+    else if (options) {
+      const opts = options as ToastOptions;
+      action = opts.action;
+      level = opts.level ?? "success";
+    }
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    const id = ++toastSeq.current;
+    setToast({ id, message, level, action });
+    toastTimer.current = window.setTimeout(() => setToast(null), level === "error" ? 9000 : 6000);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+      refreshAbort.current?.abort();
+    },
+    [],
+  );
 
   const navigate = useCallback((target: string) => {
     setView(target as View);
@@ -131,51 +174,94 @@ export default function App() {
   }, []);
 
   const refresh = useCallback(async () => {
-    const [
-      me,
-      dashboard,
-      vehicles,
-      maintenances,
-      drivers,
-      clients,
-      loads,
-      trips,
-      fiscal,
-      freightCharges,
-      tripCosts,
-      freightTable,
-      users,
-    ] = await Promise.all([
-      api<Row>("/api/me"),
-      api<Row>("/api/dashboard"),
-      api<{ vehicles: Row[] }>("/api/vehicles"),
-      api<{ maintenances: Row[] }>("/api/maintenances"),
-      api<{ drivers: Row[] }>("/api/drivers"),
-      api<{ clients: Row[] }>("/api/clients"),
-      api<{ loads: Row[] }>("/api/loads"),
-      api<{ trips: Row[] }>("/api/trips"),
-      api<Row>("/api/fiscal"),
-      api<{ charges: Row[] }>("/api/freight-charges"),
-      api<{ costs: Row[] }>("/api/trip-costs"),
-      api<Row>("/api/freight-table"),
-      api<Row>("/api/users"),
-    ]);
-    setData({
-      me,
-      dashboard,
-      fiscal,
-      freightTable,
-      users,
-      vehicles: vehicles.vehicles,
-      maintenances: maintenances.maintenances,
-      drivers: drivers.drivers,
-      clients: clients.clients,
-      loads: loads.loads,
-      trips: trips.trips,
-      freightCharges: freightCharges.charges,
-      tripCosts: tripCosts.costs,
-    });
-  }, []);
+    const seq = ++refreshSeq.current;
+    refreshAbort.current?.abort();
+    const controller = new AbortController();
+    refreshAbort.current = controller;
+    try {
+      const me = await api<Row>("/api/me", { signal: controller.signal });
+      if (seq !== refreshSeq.current) return;
+      const [
+        dashboard,
+        vehicles,
+        maintenances,
+        drivers,
+        clients,
+        loads,
+        trips,
+        fiscal,
+        freightCharges,
+        tripCosts,
+        freightTable,
+        users,
+      ] = await Promise.all([
+        api<Row>("/api/dashboard", { signal: controller.signal }),
+        api<{ vehicles: Row[] }>("/api/vehicles", { signal: controller.signal }),
+        api<{ maintenances: Row[] }>("/api/maintenances", { signal: controller.signal }),
+        api<{ drivers: Row[] }>("/api/drivers", { signal: controller.signal }),
+        api<{ clients: Row[] }>("/api/clients", { signal: controller.signal }),
+        api<{ loads: Row[] }>("/api/loads", { signal: controller.signal }),
+        api<{ trips: Row[] }>("/api/trips", { signal: controller.signal }),
+        api<Row>("/api/fiscal", { signal: controller.signal }),
+        api<{ charges: Row[] }>("/api/freight-charges", { signal: controller.signal }),
+        api<{ costs: Row[] }>("/api/trip-costs", { signal: controller.signal }),
+        api<Row>("/api/freight-table", { signal: controller.signal }),
+        api<Row>("/api/users", { signal: controller.signal }),
+      ]);
+      if (seq !== refreshSeq.current) return;
+      setData({
+        me,
+        dashboard,
+        fiscal,
+        freightTable,
+        users,
+        vehicles: vehicles.vehicles,
+        maintenances: maintenances.maintenances,
+        drivers: drivers.drivers,
+        clients: clients.clients,
+        loads: loads.loads,
+        trips: trips.trips,
+        freightCharges: freightCharges.charges,
+        tripCosts: tripCosts.costs,
+      });
+      sessionRef.current = true;
+      localStorage.setItem(SESSION_KEY, "1");
+    } catch (err) {
+      if (isAbortError(err) || seq !== refreshSeq.current) return;
+      if (err instanceof ApiError && err.status === 401 && sessionRef.current) {
+        sessionRef.current = false;
+        localStorage.removeItem(SESSION_KEY);
+        setScreen("login");
+        setError(translator(lang)("sessionExpired"));
+      }
+      throw err;
+    }
+  }, [lang]);
+
+  const bootCheck = useCallback(async () => {
+    const hadSession = localStorage.getItem(SESSION_KEY) === "1";
+    if (hadSession) setBoot("checking");
+    try {
+      await refresh();
+      setScreen("app");
+      setBoot("idle");
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      if (status === 401) {
+        localStorage.removeItem(SESSION_KEY);
+        sessionRef.current = false;
+        if (hadSession) {
+          setScreen("login");
+          setError(translator(lang)("sessionExpired"));
+        }
+        setBoot("idle");
+      } else if (hadSession) {
+        setBoot("error");
+      } else {
+        setBoot("idle");
+      }
+    }
+  }, [refresh, lang]);
 
   useEffect(() => {
     localStorage.setItem("trunva-lang", lang);
@@ -187,44 +273,42 @@ export default function App() {
       .then((out) => setPlans(out.plans))
       .catch(() => setPlans([]));
     if (screen !== "reset") {
-      refresh()
-        .then(() => setScreen("app"))
-        .catch(() => undefined);
+      void bootCheck();
     }
     // só na abertura
   }, []);
 
+  useLayer(searchOpen, () => setSearchOpen(false));
   useEffect(() => {
     if (!searchOpen) return;
     const close = (event: MouseEvent) => {
       if (!searchRef.current?.contains(event.target as Node)) setSearchOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSearchOpen(false);
-    };
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", close);
   }, [searchOpen]);
 
+  useLayer(navMoreOpen, () => setNavMoreOpen(false));
   useEffect(() => {
     if (!navMoreOpen) return;
     const close = (event: MouseEvent) => {
       if (!navMoreRef.current?.contains(event.target as Node)) setNavMoreOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNavMoreOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [navMoreOpen]);
+
+  useLayer(moreOpen, () => setMoreOpen(false), true);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!moreRef.current?.contains(target) && !(target as HTMLElement).closest?.(".bottom-bar"))
+        setMoreOpen(false);
     };
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [navMoreOpen]);
+    return () => document.removeEventListener("mousedown", close);
+  }, [moreOpen]);
 
   const measureIndicator = useCallback(() => {
     const nav = navRef.current;
@@ -271,14 +355,16 @@ export default function App() {
   }, [measureIndicator]);
 
   const submitAuth = async () => {
+    if (authBusy) return;
     setError("");
+    setAuthBusy(true);
     try {
       if (screen === "register") await post("/api/auth/register", form);
       else if (screen === "login")
         await post("/api/auth/login", { email: form.email, password: form.password });
       else if (screen === "forgot") {
         await post("/api/auth/forgot", { email: form.email });
-        notify(t("sendReset"));
+        notify(t("sendReset"), { level: "info" });
         setScreen("login");
         return;
       } else if (screen === "reset") {
@@ -290,16 +376,100 @@ export default function App() {
       }
       await refresh();
       setScreen("app");
+      setBoot("idle");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAuthBusy(false);
     }
+  };
+
+  const logout = async () => {
+    try {
+      await post("/api/auth/logout", {});
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), { level: "error" });
+    }
+    sessionRef.current = false;
+    localStorage.removeItem(SESSION_KEY);
+    setData({});
+    setMoreOpen(false);
+    setScreen("landing");
   };
 
   const langPicker = (
     <LanguagePicker label="Idioma" value={lang} onChange={(value) => setLang(value as Lang)} />
   );
 
+  const toastEl = toast && (
+    <div
+      key={toast.id}
+      class={`toast toast-${toast.level}`}
+      role={toast.level === "error" ? "alert" : "status"}
+      aria-live={toast.level === "error" ? "assertive" : "polite"}
+    >
+      <span class="toast-mark" aria-hidden="true" />
+      <span class="toast-message">{toast.message}</span>
+      {toast.action && (
+        <button
+          type="button"
+          class="toast-action"
+          onClick={() => {
+            const fn = toast.action?.onClick;
+            dismissToast();
+            fn?.();
+          }}
+        >
+          {toast.action.label}
+        </button>
+      )}
+      <button type="button" class="toast-dismiss" aria-label={t("close")} onClick={dismissToast}>
+        ×
+      </button>
+    </div>
+  );
+
   if (screen !== "app") {
+    if (boot === "error") {
+      return (
+        <div class="landing">
+          <header class="landing-head">
+            <Logo />
+            <div class="head-actions">{langPicker}</div>
+          </header>
+          <main class="auth-main">
+            <div class="auth-card">
+              <h1>{t("retry")}</h1>
+              <p class="form-error" role="alert">
+                {t("bootError")}
+              </p>
+              <button type="button" class="btn primary wide-btn" onClick={() => void bootCheck()}>
+                {t("retry")}
+              </button>
+              <button type="button" class="btn ghost" onClick={() => void logout()}>
+                {t("logout")}
+              </button>
+            </div>
+          </main>
+          {toastEl}
+        </div>
+      );
+    }
+    if (boot === "checking") {
+      return (
+        <div class="landing">
+          <header class="landing-head">
+            <Logo />
+            <div class="head-actions">{langPicker}</div>
+          </header>
+          <main class="auth-main">
+            <div class="auth-card">
+              <p class="muted">{t("loading")}</p>
+            </div>
+          </main>
+        </div>
+      );
+    }
     return (
       <>
         {screen === "landing" ? (
@@ -383,7 +553,12 @@ export default function App() {
                     {error}
                   </p>
                 )}
-                <button type="button" class="btn primary wide-btn" onClick={submitAuth}>
+                <button
+                  type="button"
+                  class="btn primary wide-btn"
+                  disabled={authBusy}
+                  onClick={submitAuth}
+                >
                   {screen === "login"
                     ? t("enter")
                     : screen === "register"
@@ -393,35 +568,32 @@ export default function App() {
                         : t("savePassword")}
                 </button>
                 {screen === "login" && (
-                  <button type="button" class="btn ghost" onClick={() => setScreen("forgot")}>
+                  <button
+                    type="button"
+                    class="btn ghost"
+                    onClick={() => {
+                      setError("");
+                      setScreen("forgot");
+                    }}
+                  >
                     {t("forgot")}
                   </button>
                 )}
-                <button type="button" class="btn ghost" onClick={() => setScreen("landing")}>
+                <button
+                  type="button"
+                  class="btn ghost"
+                  onClick={() => {
+                    setError("");
+                    setScreen("landing");
+                  }}
+                >
                   {t("back")}
                 </button>
               </div>
             </main>
           </div>
         )}
-        {toast && (
-          <div class="toast" role="status">
-            <span>{toast.message}</span>
-            {toast.action && (
-              <button
-                type="button"
-                class="toast-action"
-                onClick={() => {
-                  const fn = toast.action?.onClick;
-                  setToast(null);
-                  fn?.();
-                }}
-              >
-                {toast.action.label}
-              </button>
-            )}
-          </div>
-        )}
+        {toastEl}
       </>
     );
   }
@@ -431,6 +603,16 @@ export default function App() {
   const alerts = ((data.dashboard ?? {}) as Row).alerts as Row[] | undefined;
   const alertCount = alerts?.length ?? 0;
   const planAlert = alertCount > 0;
+  const fiscalData = (data.fiscal ?? {}) as Row;
+  const counts: Partial<Record<View, number>> = {
+    trips: ((data.trips as Row[]) ?? []).length,
+    loads: ((data.loads as Row[]) ?? []).length,
+    vehicles: ((data.vehicles as Row[]) ?? []).length,
+    drivers: ((data.drivers as Row[]) ?? []).length,
+    clients: ((data.clients as Row[]) ?? []).length,
+    finance: ((data.freightCharges as Row[]) ?? []).filter((c) => num(c, "openCents") > 0).length,
+    fiscal: ((fiscalData.docs as Row[] | undefined) ?? []).length,
+  };
 
   const q = query.trim().toLowerCase();
   const hits = useMemo(() => (q ? collectHits(data, q) : []), [data, q]);
@@ -522,10 +704,7 @@ export default function App() {
               type="button"
               class="btn ghost small"
               aria-label={t("logout")}
-              onClick={async () => {
-                await post("/api/auth/logout", {});
-                setScreen("landing");
-              }}
+              onClick={() => void logout()}
             >
               <LogOut size={14} strokeWidth={2} aria-hidden="true" />
               <span class="mobile-only-label">{t("logout")}</span>
@@ -542,6 +721,11 @@ export default function App() {
               onClick={() => setView(item.view)}
             >
               {t(item.labelKey)}
+              {counts[item.view] !== undefined && (
+                <span class="tab-count tabular" aria-hidden="true">
+                  {counts[item.view]}
+                </span>
+              )}
               {item.view === "plan" && planAlert && (
                 <>
                   <span class="tab-dot" aria-hidden="true" />
@@ -563,6 +747,11 @@ export default function App() {
               onClick={() => setView(item.view)}
             >
               {t(item.labelKey)}
+              {counts[item.view] !== undefined && (
+                <span class="tab-count tabular" aria-hidden="true">
+                  {counts[item.view]}
+                </span>
+              )}
               {item.view === "plan" && planAlert && (
                 <>
                   <span class="tab-dot" aria-hidden="true" />
@@ -640,7 +829,7 @@ export default function App() {
         {view === "plan" && <PlanView {...viewProps} />}
       </main>
       {moreOpen && (
-        <div class="more-sheet" role="menu" aria-label={t("more")}>
+        <div class="more-sheet" role="menu" aria-label={t("more")} ref={moreRef}>
           {NAV.slice(4).map((item) => (
             <button
               type="button"
@@ -654,14 +843,7 @@ export default function App() {
               {t(item.labelKey)}
             </button>
           ))}
-          <button
-            type="button"
-            class="nav-item"
-            onClick={async () => {
-              await post("/api/auth/logout", {});
-              setScreen("landing");
-            }}
-          >
+          <button type="button" class="nav-item" onClick={() => void logout()}>
             {t("logout")}
           </button>
         </div>
@@ -690,24 +872,7 @@ export default function App() {
           {t("more").toLowerCase()}
         </button>
       </nav>
-      {toast && (
-        <div class="toast" role="status">
-          <span>{toast.message}</span>
-          {toast.action && (
-            <button
-              type="button"
-              class="toast-action"
-              onClick={() => {
-                const fn = toast.action?.onClick;
-                setToast(null);
-                fn?.();
-              }}
-            >
-              {toast.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      {toastEl}
     </div>
   );
 }

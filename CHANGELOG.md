@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.1.1 — 2026-12-24
+
+- Auditoria e fechamento: animações só em transform/opacity com curva natural e
+  reduced-motion global; cadastro por CTA dentro de seleção vazia abrindo modal
+  por cima; menus em portal com posicionamento dentro da tela; abas acessíveis
+  com setas/Home/End; scroll único por área e fundo travado em modal/drawer.
+- Máscaras e validação BR (telefone, CPF/CNPJ com DV, datas reais, chave fiscal
+  agrupada) no front e no servidor, aceitando registro legado inalterado.
+- Toasts com níveis e dispensar, foco preso e devolvido, confirmação própria
+  para ações destrutivas, falha de rede sem deslogar e retry claro.
+- Fechamento de produto: edição de manutenção/custo/documento fiscal/viagem,
+  detalhe com histórico, frete sugerido na viagem, cancelamento de viagem e
+  cobrança, filtros no relatório, CSV, impressão, equipe/plano em abas e dados
+  da transportadora.
+- Reset de senha guarda só hash SHA-256 (link legado compatível) e limite de
+  tentativas por IP real em login/recuperação/confirmação, atrás de proxy local
+  sem confiar em cabeçalho forjado pelo cliente.
+
 ## 1.1.0 — 2026-12-20
 
 - Identidade nova: tinta petróleo #0B2E35, teal rota #0E7C86, campo gelo #EEF4F4,

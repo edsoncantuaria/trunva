@@ -1,7 +1,19 @@
 import { useState } from "preact/hooks";
-import { del, money, num, post, str, type Row } from "./api";
+import { del, downloadCsv, money, num, post, put, str, type Row } from "./api";
 import { statusLabel, translator } from "./i18n";
-import { ActionMenu, Chip, ConfirmModal, EmptyState, FilterBar, FormModal, Info } from "./ui";
+import { maskAccessKey } from "./masks";
+import { fiscalFields } from "./quick";
+import {
+  ActionMenu,
+  Chip,
+  ConfirmModal,
+  Drawer,
+  EmptyState,
+  FilterBar,
+  FormModal,
+  Info,
+  type FormValues,
+} from "./ui";
 import type { ViewProps } from "./views-operacao";
 
 const rows = (data: ViewProps["data"], key: string) => (data[key] as Row[]) ?? [];
@@ -11,7 +23,10 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState("all");
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Row | null>(null);
   const [removing, setRemoving] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(null);
+  const [emittingId, setEmittingId] = useState("");
   const fiscal = (data.fiscal ?? {}) as Row;
   const docs = (fiscal.docs as Row[] | undefined) ?? [];
 
@@ -22,9 +37,24 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
     if (kindFilter === "autorizada" && str(doc, "status") !== "autorizada") return false;
     if (!q) return true;
     const hay =
-      `${str(doc, "number")} ${str(doc, "plate")} ${str(doc, "issuer")} ${str(doc, "taker")} ${str(doc, "protocol")}`.toLowerCase();
+      `${str(doc, "number")} ${str(doc, "plate")} ${str(doc, "issuer")} ${str(doc, "taker")} ${str(doc, "protocol")} ${str(doc, "accessKey")}`.toLowerCase();
     return hay.includes(q);
   });
+
+  const emitDoc = async (doc: Row) => {
+    const id = str(doc, "id");
+    if (emittingId) return;
+    setEmittingId(id);
+    try {
+      await post(`/api/fiscal/${id}/emit`, {});
+      await refresh();
+      notify(t("statusUpdated"));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : String(err), { level: "error" });
+    } finally {
+      setEmittingId("");
+    }
+  };
 
   return (
     <section>
@@ -32,9 +62,48 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
         <h1>
           {t("navFiscal")} <Info text={t("infoFiscal")} />
         </h1>
-        <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-          {t("newFiscal")}
-        </button>
+        <div class="head-actions">
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              downloadCsv(
+                "fiscal.csv",
+                [
+                  t("kind"),
+                  t("number"),
+                  t("series"),
+                  t("plate"),
+                  t("issuer"),
+                  t("taker"),
+                  t("value"),
+                  t("tax"),
+                  t("status"),
+                  t("protocol"),
+                  t("accessKey"),
+                ],
+                filtered.map((doc) => [
+                  statusLabel(lang, str(doc, "kind")),
+                  str(doc, "number"),
+                  str(doc, "series"),
+                  str(doc, "plate"),
+                  str(doc, "issuer"),
+                  str(doc, "taker"),
+                  money(num(doc, "valueCents"), lang),
+                  money(num(doc, "taxCents"), lang),
+                  statusLabel(lang, str(doc, "status")),
+                  str(doc, "protocol"),
+                  str(doc, "accessKey"),
+                ]),
+              )
+            }
+          >
+            {t("exportCsv")}
+          </button>
+          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+            {t("newFiscal")}
+          </button>
+        </div>
       </div>
       <FilterBar
         search={search}
@@ -103,7 +172,7 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
                   <td class="tabular">
                     {str(doc, "number")}/{str(doc, "series")}
                   </td>
-                  <td>{str(doc, "plate") || "—"}</td>
+                  <td class="mono small">{str(doc, "plate") || "—"}</td>
                   <td>
                     {str(doc, "issuer")} → {str(doc, "taker")}
                   </td>
@@ -117,23 +186,27 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
                     <ActionMenu
                       label={t("actions")}
                       items={[
+                        { label: t("details"), onClick: () => setDetail(doc) },
                         ...(str(doc, "status") !== "autorizada"
                           ? [
+                              { label: t("edit"), onClick: () => setEditing(doc) },
                               {
-                                label: t("emit"),
-                                onClick: async () => {
-                                  try {
-                                    await post(`/api/fiscal/${str(doc, "id")}/emit`, {});
-                                    await refresh();
-                                    notify(t("statusUpdated"));
-                                  } catch (err) {
-                                    notify(err instanceof Error ? err.message : String(err));
-                                  }
+                                label: emittingId === str(doc, "id") ? t("loading") : t("emit"),
+                                onClick: () => {
+                                  void emitDoc(doc);
                                 },
                               },
                             ]
                           : []),
-                        { label: t("remove"), danger: true, onClick: () => setRemoving(doc) },
+                        ...(str(doc, "status") !== "autorizada"
+                          ? [
+                              {
+                                label: t("remove"),
+                                danger: true,
+                                onClick: () => setRemoving(doc),
+                              },
+                            ]
+                          : []),
                       ]}
                     />
                   </td>
@@ -143,44 +216,25 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
           </table>
         )}
       </div>
-      {creating && (
+      {(creating || editing) && (
         <FormModal
+          key={editing ? str(editing, "id") : "new-fiscal"}
           lang={lang}
-          title={t("newFiscal")}
-          initial={{ kind: "cte", tripId: str(rows(data, "trips")[0] ?? {}, "id") }}
-          fields={[
-            {
-              key: "kind",
-              label: t("kind"),
-              type: "picker",
-              options: [
-                { value: "cte", label: "CT-e" },
-                { value: "mdfe", label: "MDF-e" },
-              ],
-            },
-            {
-              key: "tripId",
-              label: t("navTrips"),
-              type: "picker",
-              options: [
-                { value: "", label: "—" },
-                ...rows(data, "trips").map((trip) => ({
-                  value: str(trip, "id"),
-                  label: `${str(trip, "plate")} · ${str(trip, "origin")} → ${str(trip, "destination")}`,
-                })),
-              ],
-            },
-            { key: "accessKey", label: t("accessKey") },
-            { key: "number", label: t("number") },
-            { key: "series", label: t("series") },
-            { key: "issuer", label: t("issuer") },
-            { key: "taker", label: t("taker") },
-            { key: "valueCents", label: t("value"), type: "money" },
-            { key: "taxCents", label: t("tax"), type: "money" },
-          ]}
-          onClose={() => setCreating(false)}
+          title={creating ? t("newFiscal") : t("edit")}
+          initial={
+            (editing ?? {
+              kind: "cte",
+              tripId: str(rows(data, "trips")[0] ?? {}, "id"),
+            }) as FormValues
+          }
+          fields={fiscalFields(lang, data, refresh)}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onSubmit={async (values) => {
-            await post("/api/fiscal", values);
+            if (editing) await put(`/api/fiscal/${str(editing, "id")}`, values);
+            else await post("/api/fiscal", values);
             await refresh();
             notify(t("saved"));
           }}
@@ -196,6 +250,66 @@ export function FiscalView({ lang, data, refresh, notify }: ViewProps) {
             notify(t("removed"));
           }}
         />
+      )}
+      {detail && (
+        <Drawer title={t("details")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <div class="detail-head">
+            <strong>
+              {statusLabel(lang, str(detail, "kind"))} · {str(detail, "number")}/
+              {str(detail, "series")}
+            </strong>
+            <Chip lang={lang} status={str(detail, "status")} />
+          </div>
+          <dl class="detail-grid two">
+            <div>
+              <dt>{t("plate")}</dt>
+              <dd class="mono">{str(detail, "plate") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("value")}</dt>
+              <dd class="tabular">{money(num(detail, "valueCents"), lang)}</dd>
+            </div>
+            <div>
+              <dt>{t("tax")}</dt>
+              <dd class="tabular">{money(num(detail, "taxCents"), lang)}</dd>
+            </div>
+            <div>
+              <dt>{t("protocol")}</dt>
+              <dd class="mono">{str(detail, "protocol") || "—"}</dd>
+            </div>
+          </dl>
+          <p class="muted small">
+            {t("issuer")}: {str(detail, "issuer") || "—"} → {t("taker")}:{" "}
+            {str(detail, "taker") || "—"}
+          </p>
+          {str(detail, "accessKey") && (
+            <p class="mono small key-text">{maskAccessKey(str(detail, "accessKey"))}</p>
+          )}
+          {str(detail, "status") !== "autorizada" && (
+            <div class="drawer-actions">
+              <button
+                type="button"
+                class="btn primary"
+                disabled={emittingId === str(detail, "id")}
+                onClick={() => {
+                  void emitDoc(detail);
+                }}
+              >
+                {t("emit")}
+              </button>
+              <button
+                type="button"
+                class="btn ghost"
+                onClick={() => {
+                  setDetail(null);
+                  setEditing(detail);
+                }}
+              >
+                {t("edit")}
+              </button>
+            </div>
+          )}
+        </Drawer>
       )}
     </section>
   );

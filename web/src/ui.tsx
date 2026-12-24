@@ -1,8 +1,191 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, Route } from "lucide-preact";
 import { initials, moneyInput, parseMoney } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
+import { isValidIsoDate, maskAccessKey, maskDocument, maskPhone } from "./masks";
+
+/* ---------- camadas: Esc fecha só a de cima, foco preso e fundo travado ---------- */
+interface LayerEntry {
+  close: () => void;
+}
+const layerStack: LayerEntry[] = [];
+let scrollLocks = 0;
+let layerListener = false;
+
+function syncScrollLock() {
+  if (typeof document === "undefined") return;
+  const locked = scrollLocks > 0;
+  document.documentElement.style.overflow = locked ? "hidden" : "";
+  document.body.style.overflow = locked ? "hidden" : "";
+}
+
+function ensureLayerListener() {
+  if (layerListener || typeof document === "undefined") return;
+  layerListener = true;
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || layerStack.length === 0) return;
+      const top = layerStack[layerStack.length - 1];
+      event.preventDefault();
+      event.stopPropagation();
+      top.close();
+    },
+    true,
+  );
+}
+
+export function useLayer(open: boolean, onClose: () => void, lock = false) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useLayoutEffect(() => {
+    if (!open) return;
+    ensureLayerListener();
+    const entry: LayerEntry = { close: () => closeRef.current() };
+    layerStack.push(entry);
+    if (lock) {
+      scrollLocks += 1;
+      syncScrollLock();
+    }
+    return () => {
+      const index = layerStack.lastIndexOf(entry);
+      if (index >= 0) layerStack.splice(index, 1);
+      if (lock) {
+        scrollLocks = Math.max(0, scrollLocks - 1);
+        syncScrollLock();
+      }
+    };
+  }, [open, lock]);
+}
+
+function focusableItems(node: HTMLElement): HTMLElement[] {
+  const selector =
+    'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(node.querySelectorAll<HTMLElement>(selector)).filter(
+    (item) => item.getClientRects().length > 0 && item.getAttribute("aria-hidden") !== "true",
+  );
+}
+
+function useFocusTrap(ref: preact.RefObject<HTMLElement>, active = true) {
+  useEffect(() => {
+    if (!active) return;
+    const node = ref.current;
+    if (!node) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => {
+      const items = focusableItems(node);
+      (items[0] ?? node).focus();
+    });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const items = focusableItems(node);
+      if (!items.length) {
+        event.preventDefault();
+        node.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const activeEl = document.activeElement;
+      if (event.shiftKey && (activeEl === first || !node.contains(activeEl))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeEl === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    node.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      node.removeEventListener("keydown", onKeyDown);
+      if (previous && document.contains(previous)) previous.focus();
+    };
+  }, [ref, active]);
+}
+
+/* ---------- posicionamento fixo de menus (portal, sem corte por overflow) ---------- */
+export interface FloatingState {
+  left: number;
+  top?: number;
+  bottom?: number;
+  width: number;
+  maxHeight: number;
+  placement: "down" | "up";
+}
+
+export function useFloating(
+  open: boolean,
+  triggerRef: preact.RefObject<HTMLElement>,
+  options: { align?: "left" | "right"; minWidth?: number; fixedWidth?: number; maxHeight?: number },
+) {
+  const [state, setState] = useState<FloatingState>({
+    left: 0,
+    top: 0,
+    width: 0,
+    maxHeight: 260,
+    placement: "down",
+  });
+  const { align = "left", minWidth = 0, fixedWidth, maxHeight = 280 } = options;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 8;
+      const bar =
+        window.innerWidth <= 720 ? document.querySelector<HTMLElement>(".bottom-bar") : null;
+      const barHeight =
+        bar && bar.getClientRects().length > 0 ? bar.getBoundingClientRect().height : 0;
+      const below = vh - rect.bottom - margin - (barHeight ? barHeight + 4 : 0);
+      const above = rect.top - margin;
+      const placement: "down" | "up" = below >= 220 || below >= above ? "down" : "up";
+      let width = fixedWidth ?? Math.max(rect.width, minWidth);
+      width = Math.min(Math.max(width, 140), vw - margin * 2);
+      let left = align === "right" ? rect.right - width : rect.left;
+      left = Math.min(Math.max(left, margin), vw - width - margin);
+      const available = placement === "down" ? below : above;
+      const limit = Math.max(120, Math.min(maxHeight, available));
+      if (placement === "down")
+        setState({ left, top: rect.bottom + 4, width, maxHeight: limit, placement });
+      else
+        setState({
+          left,
+          bottom: vh - rect.top + 4,
+          width,
+          maxHeight: limit,
+          placement,
+        });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    document.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      document.removeEventListener("scroll", update, true);
+    };
+  }, [open, triggerRef, align, minWidth, fixedWidth, maxHeight]);
+  return state;
+}
+
+export function floatingStyle(state: FloatingState): preact.JSX.CSSProperties {
+  return {
+    position: "fixed",
+    left: `${state.left}px`,
+    right: "auto",
+    top: state.placement === "down" ? `${state.top ?? 0}px` : "auto",
+    bottom: state.placement === "down" ? "auto" : `${state.bottom ?? 0}px`,
+    width: `${state.width}px`,
+    maxHeight: `${state.maxHeight}px`,
+  };
+}
 
 /** Chevron de estado: rotação assentada, só transform, sem morph. */
 export function StateChevron({ open, class: cls }: { open: boolean; class?: string }) {
@@ -16,7 +199,7 @@ export function StateChevron({ open, class: cls }: { open: boolean; class?: stri
         display: "block",
         flex: "none",
         transform: open ? "rotate(180deg)" : "none",
-        transition: "transform 160ms ease",
+        transition: "transform 160ms var(--ease-natural)",
       }}
     />
   );
@@ -36,8 +219,18 @@ export function Logo() {
 
 export function Info({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayer(open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
   return (
-    <span class="info-wrap">
+    <span class="info-wrap" ref={ref}>
       <button
         type="button"
         class="info-btn"
@@ -60,59 +253,116 @@ export interface Option {
   value: string;
   label: string;
 }
+
 export function Picker({
   value,
   options,
   onChange,
   label,
+  placeholder,
+  invalid,
+  create,
+  emptyText,
 }: {
   value: string;
   options: Option[];
   onChange: (value: string) => void;
   label: string;
+  placeholder?: string;
+  invalid?: boolean;
+  create?: { label: string; onClick: () => void };
+  emptyText?: string;
 }) {
+  const t = translator("pt");
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const floating = useFloating(open, triggerRef, { align: "left", minWidth: 0 });
+  const hasRealOptions = options.some((o) => o.value !== "");
+  useLayer(open, () => setOpen(false));
   useEffect(() => {
+    if (!open) return;
     const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target))
+        setOpen(false);
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
-  }, []);
+  }, [open]);
   const current = options.find((o) => o.value === value);
+  const display = current?.label ?? (value ? value : "");
   return (
-    <div class="picker" ref={ref}>
+    <div class="picker">
       <button
         type="button"
+        ref={triggerRef}
         class="picker-btn"
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-invalid={invalid ? "true" : undefined}
         onClick={() => setOpen(!open)}
       >
-        <span>{current?.label ?? value}</span>
+        <span class={display ? "" : "picker-placeholder"}>{display || placeholder || "—"}</span>
         <StateChevron open={open} />
       </button>
-      {open && (
-        <div class="picker-list" role="listbox" aria-label={label}>
-          {options.map((option) => (
-            <button
-              type="button"
-              key={option.value}
-              role="option"
-              aria-selected={option.value === value}
-              class={option.value === value ? "picker-item active" : "picker-item"}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+      {!hasRealOptions && create && (
+        <button
+          type="button"
+          class="picker-cta"
+          onClick={() => {
+            setOpen(false);
+            create.onClick();
+          }}
+        >
+          + {create.label}
+        </button>
       )}
+      {!hasRealOptions && !create && <span class="field-hint">{emptyText ?? "—"}</span>}
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            class="picker-list picker-portal"
+            role="listbox"
+            aria-label={label}
+            style={floatingStyle(floating)}
+          >
+            {options.length === 0 ? (
+              <p class="picker-empty">{emptyText ?? t("emptyOptions")}</p>
+            ) : (
+              options.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  role="option"
+                  aria-selected={option.value === value}
+                  class={option.value === value ? "picker-item active" : "picker-item"}
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))
+            )}
+            {create && hasRealOptions && (
+              <button
+                type="button"
+                class="picker-item picker-create"
+                onClick={() => {
+                  setOpen(false);
+                  create.onClick();
+                }}
+              >
+                + {create.label}
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -171,7 +421,7 @@ const WEEK_START: Record<Lang, number> = { pt: 1, en: 0, es: 1 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isoToDate(iso: string): Date | null {
-  if (!ISO_DATE.test(iso)) return null;
+  if (!ISO_DATE.test(iso) || !isValidIsoDate(iso)) return null;
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -201,6 +451,8 @@ export function DateField({
   label,
   required,
   invalid,
+  minDate,
+  maxDate,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -208,6 +460,8 @@ export function DateField({
   label: string;
   required?: boolean;
   invalid?: boolean;
+  minDate?: string;
+  maxDate?: string;
 }) {
   const t = translator(lang);
   const locale = DATE_LOCALES[lang];
@@ -217,26 +471,20 @@ export function DateField({
     const base = parsed ?? new Date();
     return new Date(base.getFullYear(), base.getMonth(), 1);
   });
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const floating = useFloating(open, triggerRef, { align: "left", fixedWidth: 264 });
+  useLayer(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // captura: consome o Escape antes do Modal (bolha) para fechar só o calendário
-        event.stopPropagation();
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !popRef.current?.contains(target))
         setOpen(false);
-      }
     };
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey, true);
-    };
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
   const toggle = () => {
@@ -264,9 +512,10 @@ export function DateField({
   const selected = isoToDate(value);
 
   return (
-    <div class="date-field" ref={ref}>
+    <div class="date-field">
       <button
         type="button"
+        ref={triggerRef}
         class="date-btn"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -274,85 +523,97 @@ export function DateField({
         aria-label={label}
         onClick={toggle}
       >
-        <span class={value && ISO_DATE.test(value) ? "" : "date-placeholder"}>
-          {value && ISO_DATE.test(value)
+        <span class={selected ? "" : "date-placeholder"}>
+          {selected
             ? new Intl.DateTimeFormat(locale, {
                 day: "2-digit",
                 month: "short",
                 year: "numeric",
-              }).format(isoToDate(value) as Date)
+              }).format(selected)
             : t("dateHint")}
         </span>
         <Calendar class="date-ic" size={15} strokeWidth={2} aria-hidden="true" />
       </button>
-      {open && (
-        <div class="date-pop" role="dialog" aria-label={label}>
-          <div class="date-head">
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label={t("prevMonth")}
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-            >
-              <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-            <span class="date-month">{monthLabel}</span>
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label={t("nextMonth")}
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-            >
-              <ChevronRight size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
-          <div class="date-grid">
-            {weekdayLabels.map((day) => (
-              <span class="date-week" aria-hidden="true" key={day}>
-                {day}
-              </span>
-            ))}
-            {Array.from({ length: blankCount }, (_, i) => (
-              <span class="date-blank" aria-hidden="true" key={`b${i}`} />
-            ))}
-            {Array.from({ length: daysInMonth }, (_, i) => {
-              const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
-              const iso = dateToIso(day);
-              return (
-                <button
-                  type="button"
-                  key={iso}
-                  class={
-                    selected && sameDay(day, selected)
-                      ? "date-day selected"
-                      : sameDay(day, today)
-                        ? "date-day today"
-                        : "date-day"
-                  }
-                  onClick={() => {
-                    onChange(iso);
-                    setOpen(false);
-                  }}
-                >
-                  {i + 1}
-                </button>
-              );
-            })}
-          </div>
-          {!required && (
-            <button
-              type="button"
-              class="date-clear"
-              onClick={() => {
-                onChange("");
-                setOpen(false);
-              }}
-            >
-              {t("clearDate")}
-            </button>
-          )}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={popRef}
+            class="date-pop date-portal"
+            role="dialog"
+            aria-label={label}
+            style={floatingStyle(floating)}
+          >
+            <div class="date-head">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label={t("prevMonth")}
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+              >
+                <ChevronLeft size={15} strokeWidth={2} aria-hidden="true" />
+              </button>
+              <span class="date-month">{monthLabel}</span>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label={t("nextMonth")}
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+              >
+                <ChevronRight size={15} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+            <div class="date-grid">
+              {weekdayLabels.map((day) => (
+                <span class="date-week" aria-hidden="true" key={day}>
+                  {day}
+                </span>
+              ))}
+              {Array.from({ length: blankCount }, (_, i) => (
+                <span class="date-blank" aria-hidden="true" key={`b${i}`} />
+              ))}
+              {Array.from({ length: daysInMonth }, (_, i) => {
+                const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
+                const iso = dateToIso(day);
+                const disabled =
+                  (Boolean(minDate) && iso < String(minDate)) ||
+                  (Boolean(maxDate) && iso > String(maxDate));
+                return (
+                  <button
+                    type="button"
+                    key={iso}
+                    disabled={disabled}
+                    class={
+                      selected && sameDay(day, selected)
+                        ? "date-day selected"
+                        : sameDay(day, today)
+                          ? "date-day today"
+                          : "date-day"
+                    }
+                    onClick={() => {
+                      onChange(iso);
+                      setOpen(false);
+                    }}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </div>
+            {!required && (
+              <button
+                type="button"
+                class="date-clear"
+                onClick={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+              >
+                {t("clearDate")}
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -398,30 +659,29 @@ export function Modal({
   title,
   onClose,
   children,
+  closeLabel = "Fechar",
 }: {
   title: string;
   onClose: () => void;
   children: preact.ComponentChildren;
+  closeLabel?: string;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(true, onClose, true);
+  useFocusTrap(ref);
+  return createPortal(
     <div class="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div class="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <div class="modal-head">
           <h2>{title}</h2>
-          <button type="button" class="icon-btn" aria-label="Fechar" onClick={onClose}>
+          <button type="button" class="icon-btn" aria-label={closeLabel} onClick={onClose}>
             ×
           </button>
         </div>
-        {children}
+        <div class="modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -435,7 +695,10 @@ export type FieldType =
   | "textarea"
   | "toggle"
   | "password"
-  | "email";
+  | "email"
+  | "phone"
+  | "document"
+  | "accessKey";
 export interface FieldSpec {
   key: string;
   label: string;
@@ -443,12 +706,58 @@ export interface FieldSpec {
   options?: Option[];
   required?: boolean;
   round?: boolean;
+  more?: boolean;
+  hint?: string | ((values: FormValues) => string | undefined);
+  validate?: (value: string, values: FormValues) => string | undefined;
+  minDate?: string;
+  maxDate?: string;
+  create?: QuickCreateSpec;
 }
 export interface FormStep {
   label: string;
   keys: string[];
 }
 export type FormValues = Record<string, string | number | boolean>;
+export type DeriveFn = (
+  changedKey: string,
+  values: FormValues,
+  setIfUntouched: (key: string, value: string | number | boolean) => void,
+) => void;
+export interface QuickCreateSpec {
+  title: string;
+  buttonLabel: string;
+  fields: FieldSpec[];
+  initial?: FormValues;
+  steps?: FormStep[];
+  derive?: DeriveFn;
+  submit: (values: FormValues) => Promise<string>;
+}
+
+function seedValues(fields: FieldSpec[], initial: FormValues): FormValues {
+  const seeded: FormValues = {};
+  for (const field of fields) {
+    const raw = initial[field.key];
+    if (field.type === "money") seeded[field.key] = moneyInput(Number(raw ?? 0));
+    else if (field.type === "toggle") seeded[field.key] = Boolean(raw ?? true);
+    else if (field.type === "phone") seeded[field.key] = maskPhone(String(raw ?? ""));
+    else if (field.type === "document") seeded[field.key] = maskDocument(String(raw ?? ""));
+    else if (field.type === "accessKey") seeded[field.key] = maskAccessKey(String(raw ?? ""));
+    else seeded[field.key] = raw === undefined || raw === null ? "" : (raw as string | number);
+  }
+  return seeded;
+}
+
+function payloadValues(fields: FieldSpec[], values: FormValues): FormValues {
+  const out: FormValues = {};
+  for (const field of fields) {
+    const raw = values[field.key];
+    if (field.type === "money") out[field.key] = parseMoney(String(raw ?? ""));
+    else if (field.type === "number")
+      out[field.key] = Number(String(raw ?? "").replace(",", ".")) || 0;
+    else out[field.key] = raw ?? "";
+  }
+  return out;
+}
 
 export function FormModal({
   title,
@@ -458,6 +767,7 @@ export function FormModal({
   lang,
   onClose,
   onSubmit,
+  derive,
 }: {
   title: string;
   fields: FieldSpec[];
@@ -466,64 +776,119 @@ export function FormModal({
   lang: Lang;
   onClose: () => void;
   onSubmit: (values: FormValues) => Promise<void>;
+  derive?: DeriveFn;
 }) {
   const t = translator(lang);
   const [step, setStep] = useState(0);
-  const [values, setValues] = useState<FormValues>(() => {
-    const seeded: FormValues = {};
-    for (const field of fields) {
-      const raw = initial[field.key];
-      if (field.type === "money") seeded[field.key] = moneyInput(Number(raw ?? 0));
-      else if (field.type === "toggle") seeded[field.key] = Boolean(raw ?? true);
-      else seeded[field.key] = raw ?? "";
-    }
-    return seeded;
-  });
+  const [values, setValues] = useState<FormValues>(() => seedValues(fields, initial));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
-  const set = (key: string, value: string | number | boolean) => {
-    setValues((prev) => ({ ...prev, [key]: value }));
-    setShowErrors(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [createFieldKey, setCreateFieldKey] = useState<string | null>(null);
+  const userTouched = useRef<Set<string>>(new Set());
+
+  const set = (
+    key: string,
+    value: string | number | boolean,
+    user = true,
+    extra?: Record<string, string | number | boolean>,
+  ) => {
+    if (user) userTouched.current.add(key);
+    setValues((prev) => {
+      const next: FormValues = { ...prev, [key]: value, ...(extra ?? {}) };
+      if (user && derive)
+        derive(key, next, (targetKey, targetValue) => {
+          if (!userTouched.current.has(targetKey)) next[targetKey] = targetValue;
+        });
+      return next;
+    });
+    if (user) {
+      setFieldErrors((prev) => {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
   };
+
+  const fieldError = (field: FieldSpec, all: FormValues) => {
+    if (field.validate) {
+      const custom = field.validate(String(all[field.key] ?? ""), all);
+      if (custom) return custom;
+    }
+    return "";
+  };
+
+  const validateFieldOnBlur = (field: FieldSpec) => {
+    const message = fieldError(field, values);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (message) next[field.key] = message;
+      else delete next[field.key];
+      return next;
+    });
+  };
+
   const invalidField = (field: FieldSpec) =>
-    showErrors && Boolean(field.required) && !String(values[field.key] ?? "").trim();
+    (showErrors && Boolean(field.required) && !String(values[field.key] ?? "").trim()) ||
+    Boolean(fieldErrors[field.key]);
+
   const hasSteps = Boolean(steps && steps.length > 1);
   const visibleFields =
     hasSteps && steps ? fields.filter((field) => steps[step]?.keys.includes(field.key)) : fields;
+  const primaryFields = visibleFields.filter((field) => !field.more);
+  const moreFields = visibleFields.filter((field) => field.more);
+
   const validateStep = (idx: number) => {
     const keys = steps?.[idx]?.keys;
     const stepFields = keys ? fields.filter((field) => keys.includes(field.key)) : fields;
+    const errors: Record<string, string> = {};
     for (const field of stepFields) {
+      const message = fieldError(field, values);
+      if (message) errors[field.key] = message;
       if (field.required && !String(values[field.key] ?? "").trim()) {
         setShowErrors(true);
         setError(t("fillRequired"));
+        if (field.more) setMoreOpen(true);
         return false;
       }
+    }
+    if (Object.keys(errors).length) {
+      setFieldErrors((prev) => ({ ...prev, ...errors }));
+      setError(Object.values(errors)[0]);
+      if (stepFields.some((field) => field.more && errors[field.key])) setMoreOpen(true);
+      return false;
     }
     setError("");
     return true;
   };
+
   const submit = async () => {
+    if (busy) return;
+    const errors: Record<string, string> = {};
     for (const field of fields) {
+      const message = fieldError(field, values);
+      if (message) errors[field.key] = message;
       if (field.required && !String(values[field.key] ?? "").trim()) {
         setShowErrors(true);
         setError(t("fillRequired"));
+        if (field.more) setMoreOpen(true);
         return;
       }
+    }
+    if (Object.keys(errors).length) {
+      setFieldErrors((prev) => ({ ...prev, ...errors }));
+      setError(Object.values(errors)[0]);
+      if (fields.some((field) => field.more && errors[field.key])) setMoreOpen(true);
+      return;
     }
     setBusy(true);
     setError("");
     try {
-      const out: FormValues = {};
-      for (const field of fields) {
-        const raw = values[field.key];
-        if (field.type === "money") out[field.key] = parseMoney(String(raw));
-        else if (field.type === "number")
-          out[field.key] = Number(String(raw).replace(",", ".")) || 0;
-        else out[field.key] = raw;
-      }
-      await onSubmit(out);
+      await onSubmit(payloadValues(fields, values));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -531,133 +896,265 @@ export function FormModal({
       setBusy(false);
     }
   };
+
+  const activeCreate = createFieldKey
+    ? fields.find((field) => field.key === createFieldKey)?.create
+    : undefined;
+
+  const renderField = (field: FieldSpec) => {
+    const invalid = invalidField(field);
+    const errorText = fieldErrors[field.key];
+    const rawValue = String(values[field.key] ?? "");
+    const hint = typeof field.hint === "function" ? field.hint(values) : field.hint;
+    const isBlock =
+      field.type === "picker" ||
+      field.type === "date" ||
+      field.type === "toggle" ||
+      field.type === "photo";
+    const wide = field.type === "photo" || field.type === "textarea";
+    let control: preact.ComponentChildren;
+    if (field.type === "picker") {
+      control = (
+        <Picker
+          label={field.label}
+          placeholder={t("selectPlaceholder")}
+          emptyText={t("emptyOptions")}
+          invalid={invalid}
+          value={rawValue}
+          options={field.options ?? []}
+          onChange={(value) => set(field.key, value)}
+          create={
+            field.create
+              ? {
+                  label: field.create.buttonLabel,
+                  onClick: () => setCreateFieldKey(field.key),
+                }
+              : undefined
+          }
+        />
+      );
+    } else if (field.type === "photo") {
+      control = (
+        <PhotoField
+          lang={lang}
+          round={field.round}
+          value={rawValue}
+          onChange={(value) => set(field.key, value)}
+        />
+      );
+    } else if (field.type === "textarea") {
+      control = (
+        <textarea
+          rows={3}
+          aria-label={field.label}
+          aria-invalid={invalid ? "true" : undefined}
+          value={rawValue}
+          onInput={(e) => set(field.key, (e.target as HTMLTextAreaElement).value)}
+        />
+      );
+    } else if (field.type === "toggle") {
+      control = (
+        <button
+          type="button"
+          class={values[field.key] ? "toggle on" : "toggle"}
+          aria-pressed={Boolean(values[field.key])}
+          aria-label={field.label}
+          onClick={() => set(field.key, !values[field.key])}
+        >
+          <span class="toggle-knob" />
+          {values[field.key] ? t("active") : "—"}
+        </button>
+      );
+    } else if (field.type === "date") {
+      control = (
+        <DateField
+          lang={lang}
+          label={field.label}
+          required={field.required}
+          invalid={invalid}
+          minDate={field.minDate}
+          maxDate={field.maxDate}
+          value={rawValue}
+          onChange={(value) => set(field.key, value)}
+        />
+      );
+    } else if (field.type === "money") {
+      control = (
+        <span class={invalid ? "money-field invalid" : "money-field"}>
+          <span class="money-prefix" aria-hidden="true">
+            R$
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={field.label}
+            aria-invalid={invalid ? "true" : undefined}
+            value={rawValue}
+            onInput={(e) => set(field.key, (e.target as HTMLInputElement).value)}
+            onBlur={(e) => {
+              const value = (e.target as HTMLInputElement).value.trim();
+              const formatted = value ? moneyInput(parseMoney(value)) : "0,00";
+              set(field.key, formatted, false);
+              validateFieldOnBlur(field);
+            }}
+          />
+        </span>
+      );
+    } else {
+      const inputType =
+        field.type === "password" ? "password" : field.type === "email" ? "email" : "text";
+      const mask =
+        field.type === "phone"
+          ? maskPhone
+          : field.type === "document"
+            ? maskDocument
+            : field.type === "accessKey"
+              ? maskAccessKey
+              : null;
+      control = (
+        <input
+          type={inputType}
+          inputMode={field.type === "number" ? "decimal" : undefined}
+          aria-label={field.label}
+          aria-invalid={invalid ? "true" : undefined}
+          value={rawValue}
+          onInput={(e) => {
+            const value = (e.target as HTMLInputElement).value;
+            set(field.key, mask ? mask(value) : value);
+          }}
+          onBlur={() => validateFieldOnBlur(field)}
+        />
+      );
+    }
+    const content = (
+      <>
+        <span>{field.label}</span>
+        {control}
+        {hint && <span class="field-hint">{hint}</span>}
+        {errorText && <span class="field-error">{errorText}</span>}
+      </>
+    );
+    const cls = wide ? "field wide" : "field";
+    if (isBlock)
+      return (
+        <div class={cls} key={field.key}>
+          {content}
+        </div>
+      );
+    return (
+      <label class={cls} key={field.key}>
+        {content}
+      </label>
+    );
+  };
+
   const isLastStep = !hasSteps || !steps || step >= steps.length - 1;
   return (
-    <Modal title={title} onClose={onClose}>
-      {hasSteps && steps && (
-        <div class="tabs modal-steps" role="tablist" aria-label={title}>
-          {steps.map((item, idx) => (
+    <>
+      <Modal title={title} onClose={onClose} closeLabel={t("close")}>
+        {hasSteps && steps && (
+          <div class="tabs modal-steps" role="tablist" aria-label={title}>
+            {steps.map((item, idx) => (
+              <button
+                type="button"
+                key={item.label}
+                role="tab"
+                aria-selected={step === idx}
+                tabIndex={step === idx ? 0 : -1}
+                class={step === idx ? "tab active" : "tab"}
+                onClick={() => {
+                  if (idx <= step || validateStep(step)) {
+                    setError("");
+                    setFieldErrors({});
+                    setMoreOpen(false);
+                    setStep(idx);
+                  }
+                }}
+              >
+                <span class="tab-count tabular">{idx + 1}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div class="form-grid">{primaryFields.map(renderField)}</div>
+        {moreFields.length > 0 && (
+          <div class="form-more">
             <button
               type="button"
-              key={item.label}
-              role="tab"
-              aria-selected={step === idx}
-              class={step === idx ? "tab active" : "tab"}
+              class="more-toggle"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(!moreOpen)}
+            >
+              <span>{t("moreDetails")}</span>
+              <StateChevron open={moreOpen} />
+            </button>
+            {moreOpen && <div class="form-grid more-fields">{moreFields.map(renderField)}</div>}
+          </div>
+        )}
+        {error && (
+          <p class="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div class="modal-actions">
+          {hasSteps && step > 0 && (
+            <button
+              type="button"
+              class="btn ghost modal-back"
+              disabled={busy}
               onClick={() => {
-                if (idx <= step || validateStep(step)) {
-                  setError("");
-                  setStep(idx);
+                setError("");
+                setFieldErrors({});
+                setMoreOpen(false);
+                setStep(step - 1);
+              }}
+            >
+              {t("back")}
+            </button>
+          )}
+          <button type="button" class="btn ghost" disabled={busy} onClick={onClose}>
+            {t("cancel")}
+          </button>
+          {isLastStep ? (
+            <button type="button" class="btn primary" disabled={busy} onClick={submit}>
+              {t("save")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="btn primary"
+              disabled={busy}
+              onClick={() => {
+                if (validateStep(step)) {
+                  setFieldErrors({});
+                  setMoreOpen(false);
+                  setStep(step + 1);
                 }
               }}
             >
-              <span class="tab-count tabular">{idx + 1}</span>
-              {item.label}
+              {t("next")}
             </button>
-          ))}
+          )}
         </div>
+      </Modal>
+      {activeCreate && createFieldKey && (
+        <FormModal
+          key={createFieldKey}
+          lang={lang}
+          title={activeCreate.title}
+          fields={activeCreate.fields}
+          steps={activeCreate.steps}
+          initial={activeCreate.initial ?? {}}
+          derive={activeCreate.derive}
+          onClose={() => setCreateFieldKey(null)}
+          onSubmit={async (childValues) => {
+            const createdId = await activeCreate.submit(childValues);
+            set(createFieldKey, createdId, false);
+          }}
+        />
       )}
-      <div class="form-grid">
-        {visibleFields.map((field) => (
-          <label
-            class={field.type === "photo" || field.type === "textarea" ? "field wide" : "field"}
-            key={field.key}
-          >
-            <span>{field.label}</span>
-            {field.type === "picker" ? (
-              <Picker
-                label={field.label}
-                value={String(values[field.key] ?? "")}
-                options={field.options ?? []}
-                onChange={(value) => set(field.key, value)}
-              />
-            ) : field.type === "photo" ? (
-              <PhotoField
-                lang={lang}
-                round={field.round}
-                value={String(values[field.key] ?? "")}
-                onChange={(value) => set(field.key, value)}
-              />
-            ) : field.type === "textarea" ? (
-              <textarea
-                rows={3}
-                aria-invalid={invalidField(field) ? "true" : undefined}
-                value={String(values[field.key] ?? "")}
-                onInput={(e) => set(field.key, (e.target as HTMLTextAreaElement).value)}
-              />
-            ) : field.type === "toggle" ? (
-              <button
-                type="button"
-                class={values[field.key] ? "toggle on" : "toggle"}
-                aria-pressed={Boolean(values[field.key])}
-                aria-label={field.label}
-                onClick={() => set(field.key, !values[field.key])}
-              >
-                <span class="toggle-knob" />
-                {values[field.key] ? t("active") : "—"}
-              </button>
-            ) : field.type === "date" ? (
-              <DateField
-                lang={lang}
-                label={field.label}
-                required={field.required}
-                invalid={invalidField(field)}
-                value={String(values[field.key] ?? "")}
-                onChange={(value) => set(field.key, value)}
-              />
-            ) : (
-              <input
-                type={
-                  field.type === "password" ? "password" : field.type === "email" ? "email" : "text"
-                }
-                inputMode={
-                  field.type === "number" || field.type === "money" ? "decimal" : undefined
-                }
-                aria-invalid={invalidField(field) ? "true" : undefined}
-                value={String(values[field.key] ?? "")}
-                onInput={(e) => set(field.key, (e.target as HTMLInputElement).value)}
-              />
-            )}
-          </label>
-        ))}
-      </div>
-      {error && (
-        <p class="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div class="modal-actions">
-        {hasSteps && step > 0 && (
-          <button
-            type="button"
-            class="btn ghost modal-back"
-            onClick={() => {
-              setError("");
-              setStep(step - 1);
-            }}
-          >
-            {t("back")}
-          </button>
-        )}
-        <button type="button" class="btn ghost" onClick={onClose}>
-          {t("cancel")}
-        </button>
-        {isLastStep ? (
-          <button type="button" class="btn primary" disabled={busy} onClick={submit}>
-            {t("save")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            class="btn primary"
-            onClick={() => {
-              if (validateStep(step)) setStep(step + 1);
-            }}
-          >
-            {t("next")}
-          </button>
-        )}
-      </div>
-    </Modal>
+    </>
   );
 }
 
@@ -665,37 +1162,51 @@ export function ConfirmModal({
   lang,
   onClose,
   onConfirm,
+  title,
+  message,
+  confirmLabel,
 }: {
   lang: Lang;
   onClose: () => void;
   onConfirm: () => Promise<void>;
+  title?: string;
+  message?: string;
+  confirmLabel?: string;
 }) {
   const t = translator(lang);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
-    <Modal title={t("confirmRemove")} onClose={onClose}>
+    <Modal title={title ?? t("confirmRemove")} onClose={onClose} closeLabel={t("close")}>
+      {message && <p class="confirm-text">{message}</p>}
       {error && (
         <p class="form-error" role="alert">
           {error}
         </p>
       )}
       <div class="modal-actions">
-        <button type="button" class="btn ghost" onClick={onClose}>
+        <button type="button" class="btn ghost" disabled={busy} onClick={onClose}>
           {t("cancel")}
         </button>
         <button
           type="button"
           class="btn danger-solid"
+          disabled={busy}
           onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            setError("");
             try {
               await onConfirm();
               onClose();
             } catch (err) {
               setError(err instanceof Error ? err.message : String(err));
+            } finally {
+              setBusy(false);
             }
           }}
         >
-          {t("remove")}
+          {confirmLabel ?? t("remove")}
         </button>
       </div>
     </Modal>
@@ -713,16 +1224,19 @@ export function Drawer({
   onClose: () => void;
   children: preact.ComponentChildren;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
+  const ref = useRef<HTMLElement>(null);
+  useLayer(true, onClose, true);
+  useFocusTrap(ref);
+  return createPortal(
     <div class="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside class="drawer" role="dialog" aria-modal="true" aria-label={title}>
+      <aside
+        class="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        ref={ref}
+      >
         <div class="drawer-head">
           <h2>{title}</h2>
           <button type="button" class="icon-btn" aria-label={closeLabel} onClick={onClose}>
@@ -731,7 +1245,8 @@ export function Drawer({
         </div>
         <div class="drawer-body">{children}</div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -740,30 +1255,33 @@ export interface ActionMenuItem {
   onClick: () => void;
   danger?: boolean;
 }
+export interface ActionMenuSection {
+  label?: string;
+  items: ActionMenuItem[];
+}
 
 export function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const floating = useFloating(open, triggerRef, { align: "right", minWidth: 190 });
+  useLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target))
+        setOpen(false);
     };
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
   if (items.length === 0) return null;
   return (
-    <div class="action-menu" ref={ref}>
+    <div class="action-menu">
       <button
         type="button"
+        ref={triggerRef}
         class="btn ghost small menu-trigger"
         aria-label={label}
         aria-haspopup="menu"
@@ -775,25 +1293,33 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
       >
         ···
       </button>
-      {open && (
-        <div class="action-menu-list" role="menu" aria-label={label}>
-          {items.map((item) => (
-            <button
-              type="button"
-              key={item.label}
-              role="menuitem"
-              class={item.danger ? "action-menu-item danger" : "action-menu-item"}
-              onClick={(e) => {
-                e.stopPropagation();
-                setOpen(false);
-                item.onClick();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            class="action-menu-list action-menu-portal"
+            role="menu"
+            aria-label={label}
+            style={floatingStyle(floating)}
+          >
+            {items.map((item) => (
+              <button
+                type="button"
+                key={item.label}
+                role="menuitem"
+                class={item.danger ? "action-menu-item danger" : "action-menu-item"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen(false);
+                  item.onClick();
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -835,14 +1361,31 @@ export function Tabs({
   onChange: (key: string) => void;
   label: string;
 }) {
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const current = items.findIndex((item) => item.key === value);
+    let next = current < 0 ? 0 : current;
+    if (event.key === "ArrowRight") next = (current + 1) % items.length;
+    if (event.key === "ArrowLeft") next = (current - 1 + items.length) % items.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = items.length - 1;
+    onChange(items[next].key);
+    requestAnimationFrame(() => tabRefs.current[next]?.focus());
+  };
   return (
-    <div class="tabs" role="tablist" aria-label={label}>
-      {items.map((item) => (
+    <div class="tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+      {items.map((item, index) => (
         <button
           type="button"
           key={item.key}
+          ref={(el) => {
+            tabRefs.current[index] = el;
+          }}
           role="tab"
           aria-selected={value === item.key}
+          tabIndex={value === item.key ? 0 : -1}
           class={value === item.key ? "tab active" : "tab"}
           onClick={() => onChange(item.key)}
         >
@@ -867,6 +1410,7 @@ export function FilterBar({
   chips,
   activeChip,
   onChip,
+  extra,
 }: {
   search: string;
   onSearch: (value: string) => void;
@@ -874,6 +1418,7 @@ export function FilterBar({
   chips?: FilterChip[];
   activeChip?: string;
   onChip?: (key: string) => void;
+  extra?: preact.ComponentChildren;
 }) {
   return (
     <div class="filter-bar">
@@ -885,6 +1430,7 @@ export function FilterBar({
         aria-label={placeholder}
         onInput={(e) => onSearch((e.target as HTMLInputElement).value)}
       />
+      {extra}
       {chips && chips.length > 0 && onChip && (
         <div class="filter-chips" role="group">
           {chips.map((chip) => (
@@ -917,7 +1463,7 @@ export function routeStepIndex(status: string): number {
 
 export function RouteBar({ status }: { status: string }) {
   const step = routeStepIndex(status);
-  const pct = status === "cancelada" ? 0 : Math.round(((step + 1) / ROUTE_STEPS.length) * 100);
+  const ratio = status === "cancelada" ? 0 : (step + 1) / ROUTE_STEPS.length;
   const tone =
     status === "entregue"
       ? "ok"
@@ -926,7 +1472,7 @@ export function RouteBar({ status }: { status: string }) {
         : "accent";
   return (
     <span class="route-bar" aria-hidden="true">
-      <span class={`route-bar-fill ${tone}`} style={{ width: `${pct}%` }} />
+      <span class={`route-bar-fill ${tone}`} style={{ transform: `scaleX(${ratio})` }} />
     </span>
   );
 }
@@ -956,7 +1502,7 @@ export function RouteProgress({
   const currentIdx = routeStepIndex(status);
   const isIncident = status === "ocorrencia";
   const isCancelled = status === "cancelada";
-  const fillPct = isCancelled ? 0 : Math.round((currentIdx / (ROUTE_STEPS.length - 1)) * 100);
+  const fillRatio = isCancelled ? 0 : currentIdx / (ROUTE_STEPS.length - 1);
 
   return (
     <div class="route-card" aria-label={t("routeProgress")}>
@@ -988,7 +1534,7 @@ export function RouteProgress({
         <div class="route-line" aria-hidden="true">
           <div
             class={`route-line-fill${status === "entregue" ? " ok" : isIncident || isCancelled ? " bad" : ""}`}
-            style={{ width: `${fillPct}%` }}
+            style={{ transform: `scaleX(${fillRatio})` }}
           />
         </div>
         <ol class="route-steps">

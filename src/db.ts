@@ -47,5 +47,13 @@ CREATE TABLE IF NOT EXISTS trip_costs (id TEXT PRIMARY KEY, firm_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS charges (id TEXT PRIMARY KEY, firm_id TEXT NOT NULL, purpose TEXT NOT NULL, ref_id TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', amount_cents INTEGER NOT NULL, installments INTEGER NOT NULL DEFAULT 1, checkout_url TEXT NOT NULL DEFAULT '', pix_code TEXT NOT NULL DEFAULT '', external_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, paid_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS webhook_events (id TEXT PRIMARY KEY, provider TEXT NOT NULL, event_id TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(provider, event_id));
 `);
+    const resetColumns = this.db.prepare("PRAGMA table_info(password_resets)").all() as {
+      name: string;
+    }[];
+    if (!resetColumns.some((column) => column.name === "token_hash"))
+      this.db.exec("ALTER TABLE password_resets ADD COLUMN token_hash TEXT");
+    this.db.exec(
+      "CREATE INDEX IF NOT EXISTS idx_password_resets_hash ON password_resets(token_hash)",
+    );
   }
 }

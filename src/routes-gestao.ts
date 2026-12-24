@@ -1,7 +1,17 @@
 import type { Hono } from "hono";
 import { z } from "zod";
-import type { Context } from "./context.js";
-import { PLANS, daysUntil, maintenanceState, marginPercent, onTime, planOf } from "./domain.js";
+import { str, type Context } from "./context.js";
+import {
+  PLANS,
+  daysUntil,
+  isValidDocument,
+  isValidIsoDate,
+  maintenanceState,
+  marginPercent,
+  onTime,
+  onlyDigits,
+  planOf,
+} from "./domain.js";
 import {
   CHARGE_COLS,
   createCharge,
@@ -19,16 +29,30 @@ export function registerGestao(app: Hono, ctx: Context) {
     const me = auth(c);
     const from = c.req.query("from") ?? "";
     const to = c.req.query("to") ?? "9999-12-31";
+    if ((from && !isValidIsoDate(from)) || (to !== "9999-12-31" && !isValidIsoDate(to)))
+      throw new HttpError(400, "Data do relatório inválida (AAAA-MM-DD).");
+    if (from && to !== "9999-12-31" && to < from)
+      throw new HttpError(400, "A data final do relatório não pode ser antes da inicial.");
+    const vehicleId = c.req.query("vehicleId") ?? "";
+    const driverId = c.req.query("driverId") ?? "";
+    const filterParams: string[] = [me.firmId, from, to];
+    let filterSql = "";
+    if (vehicleId) {
+      filterSql += " AND t.vehicle_id=?";
+      filterParams.push(vehicleId);
+    }
+    if (driverId) {
+      filterSql += " AND t.driver_id=?";
+      filterParams.push(driverId);
+    }
     const trips = db.all<Record<string, unknown>>(
       `SELECT t.id, t.status, t.departure_at AS departureAt, t.promised_at AS promisedAt,
        t.delivered_at AS deliveredAt, t.freight_cents AS freightCents,
        v.plate, d.name AS driverName,
        (SELECT COALESCE(SUM(amount_cents),0) FROM trip_costs WHERE trip_id=t.id) AS costsCents
        FROM trips t JOIN vehicles v ON v.id=t.vehicle_id JOIN drivers d ON d.id=t.driver_id
-       WHERE t.firm_id=? AND t.departure_at>=? AND t.departure_at<=? AND t.status<>'cancelada'`,
-      me.firmId,
-      from,
-      to,
+       WHERE t.firm_id=? AND t.departure_at>=? AND t.departure_at<=? AND t.status<>'cancelada'${filterSql}`,
+      ...filterParams,
     );
     const freight = trips.reduce((s, t) => s + Number(t.freightCents), 0);
     const costs = trips.reduce((s, t) => s + Number(t.costsCents), 0);
@@ -122,6 +146,28 @@ export function registerGestao(app: Hono, ctx: Context) {
     return c.json({ ok: true, sent: lines.length });
   });
 
+  app.put("/api/firm", async (c) => {
+    const me = auth(c);
+    if (me.role !== "dono")
+      throw new HttpError(403, "Só quem é dono edita os dados da transportadora.");
+    const input = await body(
+      c,
+      z.object({
+        name: z.string().trim().min(2).max(160),
+        document: str(30),
+      }),
+    );
+    const existing = db.get<{ document: string }>(
+      "SELECT document FROM firms WHERE id = ?",
+      me.firmId,
+    );
+    const doc = input.document.trim();
+    if (doc && onlyDigits(doc) !== onlyDigits(existing?.document ?? "") && !isValidDocument(doc))
+      throw new HttpError(400, "CPF/CNPJ inválido. Confira os dígitos verificadores.");
+    db.run("UPDATE firms SET name=?, document=? WHERE id=?", input.name, doc, me.firmId);
+    return c.json({ ok: true });
+  });
+
   app.get("/api/users", (c) => {
     const me = auth(c);
     return c.json({
@@ -172,6 +218,31 @@ export function registerGestao(app: Hono, ctx: Context) {
       nowIso(),
     );
     return c.json({ id: userId }, 201);
+  });
+
+  app.delete("/api/users/:id", (c) => {
+    const me = auth(c);
+    if (me.role !== "dono") throw new HttpError(403, "Só quem é dono remove usuários.");
+    const target = db.get<{ id: string; role: string; active: number }>(
+      "SELECT id, role, active FROM users WHERE id=? AND firm_id=?",
+      c.req.param("id") ?? "",
+      me.firmId,
+    );
+    if (!target) throw new HttpError(404, "Usuário não encontrado nesta transportadora.");
+    if (target.id === me.userId) throw new HttpError(409, "Você não pode remover a própria conta.");
+    if (target.role === "dono") {
+      const owners = db.get<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM users WHERE firm_id=? AND role='dono' AND active=1",
+        me.firmId,
+      )!;
+      if (owners.n <= 1)
+        throw new HttpError(409, "A transportadora precisa de ao menos um dono ativo.");
+    }
+    db.tx(() => {
+      db.run("DELETE FROM sessions WHERE user_id=?", target.id);
+      db.run("DELETE FROM users WHERE id=?", target.id);
+    });
+    return c.json({ ok: true });
   });
 
   app.post("/api/billing/plan", async (c) => {

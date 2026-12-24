@@ -321,6 +321,11 @@ const dict: Record<string, [string, string, string]> = {
     "From departure to proof of delivery, one stage at a time",
     "De la salida al comprobante, una etapa a la vez",
   ],
+  ldProofTitle: [
+    "Frete e capacidade, com a regra do sistema",
+    "Freight and capacity, with the system's rule",
+    "Flete y capacidad, con la regla del sistema",
+  ],
   vtProofTitle: [
     "Frete e capacidade, com a regra do sistema",
     "Freight and capacity, with the system's rule",
@@ -406,6 +411,143 @@ const dict: Record<string, [string, string, string]> = {
   ],
   dstripDue: ["Entregas previstas hoje", "Deliveries due today", "Entregas previstas hoy"],
   dstripDelivered: ["Entregues hoje", "Delivered today", "Entregadas hoy"],
+  retry: ["Tentar de novo", "Try again", "Intentar de nuevo"],
+  loadError: [
+    "Não foi possível carregar os dados.",
+    "Could not load the data.",
+    "No se pudieron cargar los datos.",
+  ],
+  bootError: [
+    "Não foi possível falar com o servidor. Você continua conectado; verifique a rede e tente de novo.",
+    "Could not reach the server. You are still signed in; check the network and try again.",
+    "No se pudo contactar con el servidor. Sigues conectado; revisa la red e inténtalo de nuevo.",
+  ],
+  moreDetails: ["Mais detalhes", "More details", "Más detalles"],
+  selectPlaceholder: ["Selecione", "Select", "Seleccione"],
+  emptyOptions: [
+    "Nenhuma opção cadastrada ainda.",
+    "No options registered yet.",
+    "Ninguna opción registrada aún.",
+  ],
+  invalidPhone: [
+    "Telefone inválido. Use (11) 98765-4321 ou (11) 3456-7890.",
+    "Invalid phone. Use (11) 98765-4321 or (11) 3456-7890.",
+    "Teléfono inválido. Use (11) 98765-4321 o (11) 3456-7890.",
+  ],
+  invalidDocument: [
+    "CPF/CNPJ inválido. Confira os dígitos.",
+    "Invalid tax ID. Check the digits.",
+    "CPF/CNPJ inválido. Revise los dígitos.",
+  ],
+  invalidPlate: [
+    "Placa inválida. Use ABC1D23 ou ABC1234.",
+    "Invalid plate. Use ABC1D23 or ABC1234.",
+    "Patente inválida. Use ABC1D23 o ABC1234.",
+  ],
+  invalidFiscalKey: [
+    "Chave inválida: 44 dígitos com dígito verificador correto.",
+    "Invalid key: 44 digits with a valid check digit.",
+    "Clave inválida: 44 dígitos con dígito verificador correcto.",
+  ],
+  promisedAfterDeparture: [
+    "A entrega prometida não pode ser antes da saída.",
+    "Promised delivery cannot be before departure.",
+    "La entrega prometida no puede ser antes de la salida.",
+  ],
+  deadlinePast: [
+    "O prazo não pode estar no passado.",
+    "Deadline cannot be in the past.",
+    "El plazo no puede estar en el pasado.",
+  ],
+  duePast: [
+    "O vencimento não pode estar no passado.",
+    "Due date cannot be in the past.",
+    "El vencimiento no puede estar en el pasado.",
+  ],
+  nextDueAfterDone: [
+    "A próxima manutenção não pode ser antes da realizada.",
+    "Next maintenance cannot be before the completed one.",
+    "El próximo mantenimiento no puede ser anterior al realizado.",
+  ],
+  nextDueKmAfterOdo: [
+    "A próxima quilometragem não pode ser menor que a atual.",
+    "Next mileage cannot be lower than the current one.",
+    "El próximo kilometraje no puede ser menor que el actual.",
+  ],
+  dateRangeInvalid: [
+    "A data final não pode ser antes da inicial.",
+    "End date cannot be before the start date.",
+    "La fecha final no puede ser anterior a la inicial.",
+  ],
+  amountPositive: [
+    "Informe um valor maior que zero.",
+    "Enter an amount greater than zero.",
+    "Ingrese un valor mayor que cero.",
+  ],
+  freightSuggested: [
+    "Frete sugerido pela tabela: {value}",
+    "Freight suggested by the table: {value}",
+    "Flete sugerido por la tabla: {value}",
+  ],
+  exportCsv: ["Exportar CSV", "Export CSV", "Exportar CSV"],
+  print: ["Imprimir", "Print", "Imprimir"],
+  details: ["Ver detalhes", "View details", "Ver detalles"],
+  cancelTrip: ["Cancelar viagem", "Cancel trip", "Cancelar viaje"],
+  cancelTripConfirm: [
+    "Cancelar esta viagem? As cargas voltam a ficar pendentes e o veículo é liberado.",
+    "Cancel this trip? Loads return to pending and the vehicle is released.",
+    "¿Cancelar este viaje? Las cargas vuelven a pendiente y el vehículo se libera.",
+  ],
+  cancelCharge: ["Cancelar cobrança", "Cancel charge", "Cancelar cobro"],
+  cancelChargeConfirm: [
+    "Cancelar esta cobrança em aberto?",
+    "Cancel this open charge?",
+    "¿Cancelar este cobro abierto?",
+  ],
+  editTrip: ["Editar viagem", "Edit trip", "Editar viaje"],
+  editFirm: ["Editar transportadora", "Edit carrier", "Editar transportista"],
+  firmDocument: ["CNPJ/CPF da transportadora", "Carrier tax ID", "CNPJ/CPF del transportista"],
+  tabTeam: ["Equipe", "Team", "Equipo"],
+  planAndBilling: ["Plano e cobrança", "Plan and billing", "Plan y cobro"],
+  billingHistory: ["Histórico de cobranças", "Billing history", "Historial de cobros"],
+  noCharges: [
+    "Nenhuma cobrança gerada ainda.",
+    "No charges generated yet.",
+    "Ningún cobro generado aún.",
+  ],
+  removeUser: ["Remover usuário", "Remove user", "Eliminar usuario"],
+  confirmRemoveUser: [
+    "Remover este usuário? A sessão dele será encerrada.",
+    "Remove this user? Their session will end.",
+    "¿Eliminar este usuario? Su sesión se cerrará.",
+  ],
+  noFiscalTrip: [
+    "Nenhum documento fiscal nesta viagem.",
+    "No fiscal documents on this trip.",
+    "Ningún documento fiscal en este viaje.",
+  ],
+  copyFailed: [
+    "Não foi possível copiar o código.",
+    "Could not copy the code.",
+    "No se pudo copiar el código.",
+  ],
+  whatsapp: ["WhatsApp", "WhatsApp", "WhatsApp"],
+  noHistory: ["Sem histórico por enquanto.", "No history yet.", "Sin historial por ahora."],
+  errorGeneric: [
+    "Algo falhou. Tente de novo.",
+    "Something failed. Try again.",
+    "Algo falló. Inténtalo de nuevo.",
+  ],
+  sessionExpired: [
+    "Sua sessão venceu. Entre de novo.",
+    "Your session expired. Sign in again.",
+    "Tu sesión venció. Ingresa de nuevo.",
+  ],
+  loadLabel: ["Carga", "Load", "Carga"],
+  vehicleLabel: ["Veículo", "Vehicle", "Vehículo"],
+  driverLabel: ["Motorista", "Driver", "Conductor"],
+  clientLabel: ["Cliente", "Client", "Cliente"],
+  tripLabel: ["Viagem", "Trip", "Viaje"],
 };
 
 export function translator(lang: Lang) {
@@ -466,6 +608,12 @@ const statusLabels: Record<string, [string, string, string]> = {
   licenciamento: ["Licenciamento", "Licensing", "Licenciamiento"],
   seguro: ["Seguro", "Insurance", "Seguro"],
   manutencao_alert: ["Manutenção", "Maintenance", "Mantenimiento"],
+  essencial: ["Essencial", "Essential", "Esencial"],
+  frota: ["Frota", "Fleet", "Flota"],
+  rede: ["Rede", "Network", "Red"],
+  pending: ["Pendente", "Pending", "Pendiente"],
+  paid: ["Paga", "Paid", "Pagada"],
+  canceled: ["Cancelada", "Cancelled", "Cancelada"],
 };
 export function statusLabel(lang: Lang, status: string): string {
   const index = lang === "pt" ? 0 : lang === "en" ? 1 : 2;

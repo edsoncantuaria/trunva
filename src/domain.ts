@@ -49,6 +49,80 @@ export function assertTripTransition(from: string, to: string): void {
     throw new HttpError(400, `Transição de viagem inválida de "${from}" para "${to}".`);
 }
 
+export function onlyDigits(value: string): string {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+/** Data ISO real: recusa 2026-02-31, mês 13 e formatos estranhos. */
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
+export function isValidCPF(value: string): boolean {
+  const clean = onlyDigits(value);
+  if (clean.length !== 11 || /^(\d)\1{10}$/.test(clean)) return false;
+  const calc = (len: number) => {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += Number(clean[i]) * (len + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return calc(9) === Number(clean[9]) && calc(10) === Number(clean[10]);
+}
+
+export function isValidCNPJ(value: string): boolean {
+  const clean = onlyDigits(value);
+  if (clean.length !== 14 || /^(\d)\1{13}$/.test(clean)) return false;
+  const calc = (len: number) => {
+    let sum = 0;
+    let weight = len - 7;
+    for (let i = 0; i < len; i++) {
+      sum += Number(clean[i]) * weight;
+      weight -= 1;
+      if (weight === 1) weight = 9;
+    }
+    const rest = sum % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  };
+  return calc(12) === Number(clean[12]) && calc(13) === Number(clean[13]);
+}
+
+/** CPF (11 dígitos) ou CNPJ (14 dígitos) com dígito verificador. */
+export function isValidDocument(value: string): boolean {
+  const clean = onlyDigits(value);
+  if (clean.length === 11) return isValidCPF(clean);
+  if (clean.length === 14) return isValidCNPJ(clean);
+  return false;
+}
+
+/** Telefone brasileiro: 10 dígitos (fixo) ou 11 (celular), aceitando +55/55 na frente. */
+export function phoneDigitsBr(value: string): string {
+  let clean = onlyDigits(value);
+  if ((clean.length === 12 || clean.length === 13) && clean.startsWith("55"))
+    clean = clean.slice(2);
+  return clean;
+}
+
+export function isValidPhoneBr(value: string): boolean {
+  const clean = phoneDigitsBr(value);
+  return clean.length === 10 || clean.length === 11;
+}
+
+export function formatPhoneBr(value: string): string {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  const clean = phoneDigitsBr(raw);
+  if (clean.length === 10) return `(${clean.slice(0, 2)}) ${clean.slice(2, 6)}-${clean.slice(6)}`;
+  if (clean.length === 11) return `(${clean.slice(0, 2)}) ${clean.slice(2, 7)}-${clean.slice(7)}`;
+  return raw;
+}
+
 export function normalizePlate(plate: string): string {
   const clean = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(clean))
@@ -57,6 +131,20 @@ export function normalizePlate(plate: string): string {
 }
 
 /** Chave de acesso de CT-e/MDF-e: 44 dígitos com dígito verificador módulo 11. */
+export function isValidFiscalKey(key: string): boolean {
+  const clean = onlyDigits(key);
+  if (clean.length !== 44) return false;
+  let sum = 0;
+  let weight = 2;
+  for (let i = 42; i >= 0; i--) {
+    sum += Number(clean[i]) * weight;
+    weight = weight === 9 ? 2 : weight + 1;
+  }
+  const rest = sum % 11;
+  const dv = rest === 0 || rest === 1 ? 0 : 11 - rest;
+  return dv === Number(clean[43]);
+}
+
 export function validateFiscalKey(key: string): string {
   const clean = key.replace(/\D/g, "");
   if (clean.length !== 44) throw new HttpError(400, "A chave de acesso tem 44 dígitos.");

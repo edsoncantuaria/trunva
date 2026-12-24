@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { del, formatDate, money, num, post, put, str, type Row } from "./api";
+import { del, downloadCsv, formatDate, money, num, post, put, str, type Row } from "./api";
 import type { Lang } from "./i18n";
 import { statusLabel, translator } from "./i18n";
 import {
@@ -17,30 +17,37 @@ import {
   Thumb,
   type FormValues,
 } from "./ui";
+import { loadFields, tripDerive, tripFields, tripSteps } from "./quick";
 
 export interface ToastAction {
   label: string;
   onClick: () => void;
 }
 
+export interface ToastOptions {
+  level?: "info" | "success" | "error";
+  action?: ToastAction;
+}
+export type Notify = (message: string, options?: ToastAction | ToastOptions) => void;
+
 export interface ViewProps {
   lang: Lang;
   data: Record<string, Row[] | Row>;
   refresh: () => Promise<void>;
-  notify: (message: string, action?: ToastAction) => void;
+  notify: Notify;
   navigate: (view: string) => void;
 }
 const rows = (data: ViewProps["data"], key: string) => (data[key] as Row[]) ?? [];
 
 const NEXT: Record<string, string[]> = {
-  planejada: ["carregando", "cancelada"],
-  carregando: ["em_transito", "ocorrencia", "cancelada"],
+  planejada: ["carregando"],
+  carregando: ["em_transito", "ocorrencia"],
   em_transito: ["ocorrencia", "entregue"],
-  ocorrencia: ["em_transito", "entregue", "cancelada"],
+  ocorrencia: ["em_transito", "entregue"],
   entregue: [],
   cancelada: [],
 };
-
+const CANCELABLE = new Set(["planejada", "carregando", "ocorrencia"]);
 const ACTIVE_STATUSES = new Set(["planejada", "carregando", "em_transito", "ocorrencia"]);
 
 export function TripsView({
@@ -55,12 +62,15 @@ export function TripsView({
   const t = translator(lang);
   const trips = rows(data, "trips");
   const [selectedId, setSelectedId] = useState("");
-  const [detailTab, setDetailTab] = useState<"operation" | "finance">("operation");
+  const [detailTab, setDetailTab] = useState<"operation" | "finance" | "fiscal">("operation");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [editingTrip, setEditingTrip] = useState<Row | null>(null);
   const [statusFor, setStatusFor] = useState<Row | null>(null);
+  const [cancellingTrip, setCancellingTrip] = useState<Row | null>(null);
 
   useEffect(() => {
     if (newTripSignal > 0) {
@@ -93,7 +103,7 @@ export function TripsView({
   const deliveredCount = trips.filter((trip) => str(trip, "status") === "entregue").length;
 
   // despacho do dia: contagens do dia corrente
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("en-CA");
   const departToday = trips.filter(
     (trip) =>
       str(trip, "departureAt").slice(0, 10) === today &&
@@ -117,6 +127,17 @@ export function TripsView({
   const selectedCharges = rows(data, "freightCharges").filter(
     (c) => str(c, "tripId") === selectedIdStr,
   );
+  const fiscal = (data.fiscal ?? {}) as Row;
+  const fiscalDocs = ((fiscal.docs as Row[] | undefined) ?? []).filter(
+    (doc) => str(doc, "tripId") === selectedIdStr,
+  );
+
+  const createFields = tripFields(lang, data, refresh);
+  const createVehicles = rows(data, "vehicles");
+  const createDrivers = rows(data, "drivers");
+  const defaultVehicle =
+    createVehicles.find((v) => str(v, "status") === "disponivel") ?? createVehicles[0];
+  const defaultDriver = createDrivers.find((d) => num(d, "active") > 0) ?? createDrivers[0];
 
   return (
     <section>
@@ -136,6 +157,37 @@ export function TripsView({
               <span class="tabular">{alerts.length}</span> {t("alertsBadge")}
             </button>
           )}
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              downloadCsv(
+                "viagens.csv",
+                [
+                  t("origin"),
+                  t("destination"),
+                  t("plate"),
+                  t("driver"),
+                  t("status"),
+                  t("freight"),
+                  t("costs"),
+                  t("margin"),
+                ],
+                filteredTrips.map((trip) => [
+                  str(trip, "origin"),
+                  str(trip, "destination"),
+                  str(trip, "plate"),
+                  str(trip, "driverName"),
+                  statusLabel(lang, str(trip, "status")),
+                  money(num(trip, "freightCents"), lang),
+                  money(num(trip, "costsCents"), lang),
+                  money(num(trip, "marginCents"), lang),
+                ]),
+              )
+            }
+          >
+            {t("exportCsv")}
+          </button>
           <button type="button" class="btn primary" onClick={() => setCreating(true)}>
             {t("newTrip")}
           </button>
@@ -258,14 +310,15 @@ export function TripsView({
               <Tabs
                 label={t("navTrips")}
                 value={detailTab}
-                onChange={(k) => setDetailTab(k as "operation" | "finance")}
+                onChange={(k) => setDetailTab(k as "operation" | "finance" | "fiscal")}
                 items={[
                   { key: "operation", label: t("tabOperation") },
                   { key: "finance", label: t("tabFinance") },
+                  { key: "fiscal", label: t("navFiscal") },
                 ]}
               />
 
-              {detailTab === "operation" ? (
+              {detailTab === "operation" && (
                 <>
                   <RouteProgress
                     lang={lang}
@@ -314,15 +367,35 @@ export function TripsView({
                     ))}
                   </ol>
 
-                  {(NEXT[str(selected, "status")] ?? []).length > 0 && (
-                    <div class="detail-actions">
+                  <div class="detail-actions">
+                    {(NEXT[str(selected, "status")] ?? []).length > 0 && (
                       <button type="button" class="btn" onClick={() => setStatusFor(selected)}>
                         {t("advance")}
                       </button>
-                    </div>
-                  )}
+                    )}
+                    {!["entregue", "cancelada"].includes(str(selected, "status")) && (
+                      <button
+                        type="button"
+                        class="btn ghost"
+                        onClick={() => setEditingTrip(selected)}
+                      >
+                        {t("editTrip")}
+                      </button>
+                    )}
+                    {CANCELABLE.has(str(selected, "status")) && (
+                      <button
+                        type="button"
+                        class="btn ghost danger"
+                        onClick={() => setCancellingTrip(selected)}
+                      >
+                        {t("cancelTrip")}
+                      </button>
+                    )}
+                  </div>
                 </>
-              ) : (
+              )}
+
+              {detailTab === "finance" && (
                 <>
                   <dl class="detail-grid">
                     <div>
@@ -376,6 +449,39 @@ export function TripsView({
                   </div>
                 </>
               )}
+
+              {detailTab === "fiscal" && (
+                <>
+                  <ul class="plain-list">
+                    {fiscalDocs.map((doc) => (
+                      <li key={str(doc, "id")}>
+                        <strong>{statusLabel(lang, str(doc, "kind"))}</strong> ·{" "}
+                        {str(doc, "number")}/{str(doc, "series")} ·{" "}
+                        <Chip lang={lang} status={str(doc, "status")} /> ·{" "}
+                        <span class="tabular">{money(num(doc, "valueCents"), lang)}</span>
+                        {str(doc, "accessKey") && (
+                          <div class="mono small key-text">{str(doc, "accessKey")}</div>
+                        )}
+                        {str(doc, "protocol") && (
+                          <div class="muted small">
+                            {t("protocol")}: {str(doc, "protocol")}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                    {fiscalDocs.length === 0 && <li class="muted">{t("noFiscalTrip")}</li>}
+                  </ul>
+                  <div class="detail-actions">
+                    <button
+                      type="button"
+                      class="btn ghost small"
+                      onClick={() => navigate("fiscal")}
+                    >
+                      {t("navFiscal")}
+                    </button>
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>
@@ -399,13 +505,18 @@ export function TripsView({
             <button
               type="button"
               class="btn primary"
+              disabled={sendingReminders}
               onClick={async () => {
+                if (sendingReminders) return;
+                setSendingReminders(true);
                 try {
                   const out = await post<{ sent: number }>("/api/reminders/send", {});
                   notify(`${t("remindersSent")}: ${out.sent}`);
                   setAlertsOpen(false);
                 } catch (err) {
-                  notify(err instanceof Error ? err.message : String(err));
+                  notify(err instanceof Error ? err.message : String(err), { level: "error" });
+                } finally {
+                  setSendingReminders(false);
                 }
               }}
             >
@@ -439,70 +550,41 @@ export function TripsView({
         <FormModal
           lang={lang}
           title={t("newTrip")}
-          steps={[
-            {
-              label: t("stepTrip"),
-              keys: ["vehicleId", "driverId", "origin", "destination", "departureAt", "promisedAt"],
-            },
-            {
-              label: t("stepLoadFreight"),
-              keys: ["distanceKm", "freightCents", "loadId", "notes"],
-            },
-          ]}
+          steps={tripSteps(lang)}
           initial={{
-            vehicleId: str(rows(data, "vehicles")[0] ?? {}, "id"),
-            driverId: str(rows(data, "drivers")[0] ?? {}, "id"),
+            vehicleId: str(defaultVehicle ?? {}, "id"),
+            driverId: str(defaultDriver ?? {}, "id"),
+            loadId: "",
           }}
-          fields={[
-            {
-              key: "vehicleId",
-              label: t("vehicle"),
-              type: "picker",
-              options: rows(data, "vehicles").map((v) => ({
-                value: str(v, "id"),
-                label: `${str(v, "plate")} · ${str(v, "brand")} ${str(v, "model")}`,
-              })),
-            },
-            {
-              key: "driverId",
-              label: t("driver"),
-              type: "picker",
-              options: rows(data, "drivers").map((d) => ({
-                value: str(d, "id"),
-                label: str(d, "name"),
-              })),
-            },
-            { key: "origin", label: t("origin"), required: true },
-            { key: "destination", label: t("destination"), required: true },
-            { key: "departureAt", label: t("departure"), type: "date" },
-            { key: "promisedAt", label: t("promised"), type: "date" },
-            { key: "distanceKm", label: t("distance"), type: "number" },
-            { key: "freightCents", label: t("freight"), type: "money" },
-            {
-              key: "loadId",
-              label: t("loadsInTrip"),
-              type: "picker",
-              options: [
-                { value: "", label: "—" },
-                ...rows(data, "loads")
-                  .filter((l) => str(l, "status") === "pendente")
-                  .map((l) => ({
-                    value: str(l, "id"),
-                    label: `${str(l, "description")} · ${num(l, "weightKg")} kg`,
-                  })),
-              ],
-            },
-            { key: "notes", label: t("notes"), type: "textarea" },
-          ]}
+          fields={createFields}
+          derive={tripDerive(data)}
           onClose={() => setCreating(false)}
           onSubmit={async (values) => {
             const { loadId, ...rest } = values;
-            await post("/api/trips", { ...rest, loadIds: loadId ? [String(loadId)] : [] });
+            await post("/api/trips", {
+              ...rest,
+              loadIds: loadId ? [String(loadId)] : [],
+            });
             await refresh();
             notify(t("tripCreated"), {
               label: t("navFinance"),
               onClick: () => navigate("finance"),
             });
+          }}
+        />
+      )}
+
+      {editingTrip && (
+        <FormModal
+          lang={lang}
+          title={t("editTrip")}
+          fields={tripFields(lang, data, refresh, { metadataOnly: true })}
+          initial={editingTrip as unknown as FormValues}
+          onClose={() => setEditingTrip(null)}
+          onSubmit={async (values) => {
+            await put(`/api/trips/${str(editingTrip, "id")}`, values);
+            await refresh();
+            notify(t("saved"));
           }}
         />
       )}
@@ -522,13 +604,43 @@ export function TripsView({
                 label: statusLabel(lang, s),
               })),
             },
-            { key: "description", label: t("description"), type: "textarea" },
-            { key: "receiverName", label: t("receiver") },
+            {
+              key: "description",
+              label: t("description"),
+              type: "textarea",
+              validate: (value, values) =>
+                String(values.status) === "ocorrencia" && !value.trim()
+                  ? t("fillRequired")
+                  : undefined,
+            },
+            {
+              key: "receiverName",
+              label: t("receiver"),
+              validate: (value, values) =>
+                String(values.status) === "entregue" && !value.trim()
+                  ? t("fillRequired")
+                  : undefined,
+            },
             { key: "photo", label: t("proofPhoto"), type: "photo" },
           ]}
           onClose={() => setStatusFor(null)}
           onSubmit={async (values: FormValues) => {
             await post(`/api/trips/${str(statusFor, "id")}/status`, values);
+            await refresh();
+            notify(t("statusUpdated"));
+          }}
+        />
+      )}
+
+      {cancellingTrip && (
+        <ConfirmModal
+          lang={lang}
+          title={t("cancelTrip")}
+          message={t("cancelTripConfirm")}
+          confirmLabel={t("cancelTrip")}
+          onClose={() => setCancellingTrip(null)}
+          onConfirm={async () => {
+            await post(`/api/trips/${str(cancellingTrip, "id")}/status`, { status: "cancelada" });
             await refresh();
             notify(t("statusUpdated"));
           }}
@@ -546,6 +658,7 @@ export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) 
   const [editing, setEditing] = useState<Row | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(null);
 
   const q = search.trim().toLowerCase();
   const filtered = loads.filter((load) => {
@@ -555,41 +668,52 @@ export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) 
       `${str(load, "description")} ${str(load, "clientName")} ${str(load, "origin")} ${str(load, "destination")}`.toLowerCase();
     return hay.includes(q);
   });
-
-  const fields = [
-    {
-      key: "clientId",
-      label: t("client"),
-      type: "picker" as const,
-      options: rows(data, "clients").map((c) => ({ value: str(c, "id"), label: str(c, "name") })),
-    },
-    { key: "description", label: t("description"), required: true },
-    { key: "origin", label: t("origin") },
-    { key: "destination", label: t("destination") },
-    { key: "weightKg", label: t("weight"), type: "number" as const },
-    { key: "volumeM3", label: t("volume"), type: "number" as const },
-    { key: "valueCents", label: t("cargoValue"), type: "money" as const },
-    { key: "deadline", label: t("deadline"), type: "date" as const },
-    {
-      key: "status",
-      label: t("status"),
-      type: "picker" as const,
-      options: ["pendente", "alocada", "entregue", "cancelada"].map((s) => ({
-        value: s,
-        label: statusLabel(lang, s),
-      })),
-    },
-    { key: "photo", label: t("photo"), type: "photo" as const },
-    { key: "notes", label: t("notes"), type: "textarea" as const },
-  ];
+  const detailTrips = detail
+    ? rows(data, "trips").filter((trip) =>
+        ((trip.loads as Row[]) ?? []).some((load) => str(load, "id") === str(detail, "id")),
+      )
+    : [];
 
   return (
     <section>
       <div class="page-head">
         <h1>{t("navLoads")}</h1>
-        <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-          {t("newLoad")}
-        </button>
+        <div class="head-actions">
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              downloadCsv(
+                "cargas.csv",
+                [
+                  t("description"),
+                  t("client"),
+                  t("origin"),
+                  t("destination"),
+                  t("weight"),
+                  t("cargoValue"),
+                  t("deadline"),
+                  t("status"),
+                ],
+                filtered.map((load) => [
+                  str(load, "description"),
+                  str(load, "clientName"),
+                  str(load, "origin"),
+                  str(load, "destination"),
+                  num(load, "weightKg"),
+                  money(num(load, "valueCents"), lang),
+                  formatDate(str(load, "deadline"), lang),
+                  statusLabel(lang, str(load, "status")),
+                ]),
+              )
+            }
+          >
+            {t("exportCsv")}
+          </button>
+          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+            {t("newLoad")}
+          </button>
+        </div>
       </div>
       <FilterBar
         search={search}
@@ -671,6 +795,7 @@ export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) 
                     <ActionMenu
                       label={t("actions")}
                       items={[
+                        { label: t("details"), onClick: () => setDetail(load) },
                         { label: t("edit"), onClick: () => setEditing(load) },
                         { label: t("remove"), danger: true, onClick: () => setRemoving(load) },
                       ]}
@@ -684,9 +809,10 @@ export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) 
       </div>
       {(creating || editing) && (
         <FormModal
+          key={editing ? str(editing, "id") : "new-load"}
           lang={lang}
           title={creating ? t("newLoad") : t("edit")}
-          fields={fields}
+          fields={loadFields(lang, data, refresh, editing ?? undefined)}
           initial={
             (editing ?? {
               clientId: str(rows(data, "clients")[0] ?? {}, "id"),
@@ -723,6 +849,66 @@ export function LoadsView({ lang, data, refresh, notify, navigate }: ViewProps) 
             notify(t("removed"));
           }}
         />
+      )}
+      {detail && (
+        <Drawer title={t("details")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <dl class="detail-grid two">
+            <div>
+              <dt>{t("description")}</dt>
+              <dd>{str(detail, "description")}</dd>
+            </div>
+            <div>
+              <dt>{t("client")}</dt>
+              <dd>{str(detail, "clientName")}</dd>
+            </div>
+            <div>
+              <dt>{t("weight")}</dt>
+              <dd class="tabular">{num(detail, "weightKg")} kg</dd>
+            </div>
+            <div>
+              <dt>{t("volume")}</dt>
+              <dd class="tabular">{num(detail, "volumeM3")} m³</dd>
+            </div>
+            <div>
+              <dt>{t("cargoValue")}</dt>
+              <dd class="tabular">{money(num(detail, "valueCents"), lang)}</dd>
+            </div>
+            <div>
+              <dt>{t("deadline")}</dt>
+              <dd>{formatDate(str(detail, "deadline"), lang)}</dd>
+            </div>
+          </dl>
+          {str(detail, "notes") && (
+            <p class="muted">
+              {t("notes")}: {str(detail, "notes")}
+            </p>
+          )}
+          <h3>{t("navTrips")}</h3>
+          {detailTrips.length === 0 ? (
+            <p class="muted">{t("noHistory")}</p>
+          ) : (
+            <ul class="plain-list">
+              {detailTrips.map((trip) => (
+                <li key={str(trip, "id")}>
+                  {str(trip, "origin")} → {str(trip, "destination")} ·{" "}
+                  <Chip lang={lang} status={str(trip, "status")} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="drawer-actions">
+            <button
+              type="button"
+              class="btn primary"
+              onClick={() => {
+                setDetail(null);
+                setEditing(detail);
+              }}
+            >
+              {t("edit")}
+            </button>
+          </div>
+        </Drawer>
       )}
     </section>
   );

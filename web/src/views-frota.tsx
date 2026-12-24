@@ -1,10 +1,13 @@
 import { useState } from "preact/hooks";
-import { del, formatDate, money, num, post, put, str, type Row } from "./api";
-import { statusLabel, translator } from "./i18n";
+import { del, downloadCsv, formatDate, money, num, post, put, str, type Row } from "./api";
+import { statusLabel, translator, type Lang } from "./i18n";
+import { maskDocument, maskPhone, telHref, whatsappHref } from "./masks";
+import { clientFields, driverFields, maintenanceFields, vehicleFields } from "./quick";
 import {
   ActionMenu,
   Chip,
   ConfirmModal,
+  Drawer,
   EmptyState,
   FilterBar,
   FormModal,
@@ -17,6 +20,30 @@ import type { ViewProps } from "./views-operacao";
 
 const rows = (data: ViewProps["data"], key: string) => (data[key] as Row[]) ?? [];
 
+function ContactLinks({ phone, email, lang }: { phone: string; email: string; lang: Lang }) {
+  const t = translator(lang);
+  if (!phone && !email) return <span class="muted">—</span>;
+  return (
+    <span class="contact-links">
+      {phone && (
+        <>
+          <a href={telHref(phone)} class="tabular">
+            {maskPhone(phone)}
+          </a>
+          <a href={whatsappHref(phone)} target="_blank" rel="noreferrer" class="contact-extra">
+            {t("whatsapp")}
+          </a>
+        </>
+      )}
+      {email && (
+        <a href={`mailto:${email}`} class="contact-extra">
+          {email}
+        </a>
+      )}
+    </span>
+  );
+}
+
 export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
   const t = translator(lang);
   const vehicles = rows(data, "vehicles");
@@ -28,7 +55,9 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
   const [maintaining, setMaintaining] = useState(false);
+  const [editingMaint, setEditingMaint] = useState<Row | null>(null);
   const [removingMaint, setRemovingMaint] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(null);
 
   const q = search.trim().toLowerCase();
   const filteredVehicles = vehicles.filter((v) => {
@@ -51,52 +80,87 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
     setStatusFilter("all");
   };
 
-  const vehicleFields = [
-    { key: "plate", label: t("plate"), required: true },
-    { key: "brand", label: t("brand") },
-    { key: "model", label: t("model") },
-    { key: "year", label: t("year"), type: "number" as const },
-    {
-      key: "type",
-      label: t("type"),
-      type: "picker" as const,
-      options: ["van", "utilitario", "toco", "truck", "carreta", "bitrem"].map((s) => ({
-        value: s,
-        label: statusLabel(lang, s),
-      })),
-    },
-    {
-      key: "status",
-      label: t("status"),
-      type: "picker" as const,
-      options: ["disponivel", "em_viagem", "manutencao", "inativo"].map((s) => ({
-        value: s,
-        label: statusLabel(lang, s),
-      })),
-    },
-    { key: "capacityKg", label: t("capacityKg"), type: "number" as const },
-    { key: "capacityM3", label: t("capacityM3"), type: "number" as const },
-    { key: "odometerKm", label: t("odometer"), type: "number" as const },
-    { key: "licensingDue", label: t("licensing"), type: "date" as const },
-    { key: "insuranceDue", label: t("insurance"), type: "date" as const },
-    { key: "insuranceCompany", label: t("insurer") },
-    { key: "photo", label: t("photo"), type: "photo" as const },
-    { key: "notes", label: t("notes"), type: "textarea" as const },
-  ];
+  const detailMaint = detail
+    ? maintenances.filter((m) => str(m, "vehicleId") === str(detail, "id"))
+    : [];
+  const detailTrips = detail
+    ? rows(data, "trips").filter((trip) => str(trip, "vehicleId") === str(detail, "id"))
+    : [];
 
   return (
     <section>
       <div class="page-head">
         <h1>{t("navVehicles")}</h1>
-        {tab === "vehicles" ? (
-          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-            {t("newVehicle")}
+        <div class="head-actions">
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              tab === "vehicles"
+                ? downloadCsv(
+                    "veiculos.csv",
+                    [
+                      t("plate"),
+                      t("brand"),
+                      t("model"),
+                      t("year"),
+                      t("type"),
+                      t("capacityKg"),
+                      t("odometer"),
+                      t("licensing"),
+                      t("insurance"),
+                      t("status"),
+                    ],
+                    filteredVehicles.map((vehicle) => [
+                      str(vehicle, "plate"),
+                      str(vehicle, "brand"),
+                      str(vehicle, "model"),
+                      num(vehicle, "year"),
+                      statusLabel(lang, str(vehicle, "type")),
+                      num(vehicle, "capacityKg"),
+                      num(vehicle, "odometerKm"),
+                      formatDate(str(vehicle, "licensingDue"), lang),
+                      formatDate(str(vehicle, "insuranceDue"), lang),
+                      statusLabel(lang, str(vehicle, "status")),
+                    ]),
+                  )
+                : downloadCsv(
+                    "manutencoes.csv",
+                    [
+                      t("plate"),
+                      t("description"),
+                      t("kind"),
+                      t("doneAt"),
+                      t("cost"),
+                      t("nextDueDate"),
+                      t("nextDueKm"),
+                      t("status"),
+                    ],
+                    filteredMaint.map((maint) => [
+                      str(maint, "plate"),
+                      str(maint, "description"),
+                      statusLabel(lang, str(maint, "kind")),
+                      formatDate(str(maint, "doneAt"), lang),
+                      money(num(maint, "costCents"), lang),
+                      formatDate(str(maint, "nextDueDate"), lang),
+                      num(maint, "nextDueKm"),
+                      statusLabel(lang, str(maint, "state")),
+                    ]),
+                  )
+            }
+          >
+            {t("exportCsv")}
           </button>
-        ) : (
-          <button type="button" class="btn primary" onClick={() => setMaintaining(true)}>
-            {t("newMaintenance")}
-          </button>
-        )}
+          {tab === "vehicles" ? (
+            <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+              {t("newVehicle")}
+            </button>
+          ) : (
+            <button type="button" class="btn primary" onClick={() => setMaintaining(true)}>
+              {t("newMaintenance")}
+            </button>
+          )}
+        </div>
       </div>
 
       <Tabs
@@ -175,7 +239,7 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
                       <td>
                         <span class="cell-with-thumb">
                           <Thumb photo={str(vehicle, "photo")} name={str(vehicle, "plate")} />
-                          <strong class="tabular">{str(vehicle, "plate")}</strong>
+                          <strong class="tabular mono">{str(vehicle, "plate")}</strong>
                         </span>
                       </td>
                       <td>
@@ -199,6 +263,7 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
                         <ActionMenu
                           label={t("actions")}
                           items={[
+                            { label: t("details"), onClick: () => setDetail(vehicle) },
                             { label: t("edit"), onClick: () => setEditing(vehicle) },
                             {
                               label: t("remove"),
@@ -294,6 +359,7 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
                         <ActionMenu
                           label={t("actions")}
                           items={[
+                            { label: t("edit"), onClick: () => setEditingMaint(maint) },
                             {
                               label: t("remove"),
                               danger: true,
@@ -313,9 +379,10 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
 
       {(creating || editing) && (
         <FormModal
+          key={editing ? str(editing, "id") : "new-vehicle"}
           lang={lang}
           title={creating ? t("newVehicle") : t("edit")}
-          fields={vehicleFields}
+          fields={vehicleFields(lang)}
           initial={(editing ?? { type: "truck", status: "disponivel" }) as FormValues}
           onClose={() => {
             setCreating(false);
@@ -329,41 +396,25 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
           }}
         />
       )}
-      {maintaining && (
+      {(maintaining || editingMaint) && (
         <FormModal
+          key={editingMaint ? str(editingMaint, "id") : "new-maint"}
           lang={lang}
-          title={t("newMaintenance")}
-          initial={{ vehicleId: str(vehicles[0] ?? {}, "id"), kind: "preventiva" }}
-          fields={[
-            {
-              key: "vehicleId",
-              label: t("vehicle"),
-              type: "picker",
-              options: vehicles.map((v) => ({
-                value: str(v, "id"),
-                label: str(v, "plate"),
-              })),
-            },
-            {
-              key: "kind",
-              label: t("kind"),
-              type: "picker",
-              options: ["preventiva", "corretiva"].map((s) => ({
-                value: s,
-                label: statusLabel(lang, s),
-              })),
-            },
-            { key: "description", label: t("description"), required: true },
-            { key: "doneAt", label: t("doneAt"), type: "date" },
-            { key: "odometerKm", label: t("odometer"), type: "number" },
-            { key: "costCents", label: t("cost"), type: "money" },
-            { key: "nextDueDate", label: t("nextDueDate"), type: "date" },
-            { key: "nextDueKm", label: t("nextDueKm"), type: "number" },
-            { key: "supplier", label: t("supplier") },
-          ]}
-          onClose={() => setMaintaining(false)}
+          title={editingMaint ? t("edit") : t("newMaintenance")}
+          initial={
+            (editingMaint ?? {
+              vehicleId: str(vehicles[0] ?? {}, "id"),
+              kind: "preventiva",
+            }) as FormValues
+          }
+          fields={maintenanceFields(lang, data, refresh)}
+          onClose={() => {
+            setMaintaining(false);
+            setEditingMaint(null);
+          }}
           onSubmit={async (values) => {
-            await post("/api/maintenances", values);
+            if (editingMaint) await put(`/api/maintenances/${str(editingMaint, "id")}`, values);
+            else await post("/api/maintenances", values);
             await refresh();
             notify(t("saved"));
           }}
@@ -391,6 +442,86 @@ export function VehiclesView({ lang, data, refresh, notify }: ViewProps) {
           }}
         />
       )}
+      {detail && (
+        <Drawer title={t("vehicleLabel")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <div class="detail-head">
+            <strong class="mono">{str(detail, "plate")}</strong>
+            <Chip lang={lang} status={str(detail, "status")} />
+          </div>
+          <dl class="detail-grid two">
+            <div>
+              <dt>{t("brand")}</dt>
+              <dd>{str(detail, "brand") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("model")}</dt>
+              <dd>{str(detail, "model") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("year")}</dt>
+              <dd>{num(detail, "year") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("type")}</dt>
+              <dd>{statusLabel(lang, str(detail, "type"))}</dd>
+            </div>
+            <div>
+              <dt>{t("capacityKg")}</dt>
+              <dd class="tabular">{num(detail, "capacityKg")} kg</dd>
+            </div>
+            <div>
+              <dt>{t("capacityM3")}</dt>
+              <dd class="tabular">{num(detail, "capacityM3")} m³</dd>
+            </div>
+            <div>
+              <dt>{t("odometer")}</dt>
+              <dd class="tabular">{num(detail, "odometerKm")} km</dd>
+            </div>
+            <div>
+              <dt>{t("insurer")}</dt>
+              <dd>{str(detail, "insuranceCompany") || "—"}</dd>
+            </div>
+          </dl>
+          <h3>{t("maintenancesTitle")}</h3>
+          {detailMaint.length === 0 ? (
+            <p class="muted">{t("noHistory")}</p>
+          ) : (
+            <ul class="plain-list">
+              {detailMaint.map((maint) => (
+                <li key={str(maint, "id")}>
+                  {str(maint, "description")} · {money(num(maint, "costCents"), lang)} ·{" "}
+                  <Chip lang={lang} status={str(maint, "state")} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3>{t("navTrips")}</h3>
+          {detailTrips.length === 0 ? (
+            <p class="muted">{t("noHistory")}</p>
+          ) : (
+            <ul class="plain-list">
+              {detailTrips.map((trip) => (
+                <li key={str(trip, "id")}>
+                  {str(trip, "origin")} → {str(trip, "destination")} ·{" "}
+                  <Chip lang={lang} status={str(trip, "status")} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="drawer-actions">
+            <button
+              type="button"
+              class="btn primary"
+              onClick={() => {
+                setDetail(null);
+                setEditing(detail);
+              }}
+            >
+              {t("edit")}
+            </button>
+          </div>
+        </Drawer>
+      )}
     </section>
   );
 }
@@ -403,6 +534,7 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
   const [editing, setEditing] = useState<Row | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(null);
 
   const q = search.trim().toLowerCase();
   const filtered = drivers.filter((driver) => {
@@ -415,27 +547,9 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
 
   const expiredCount = drivers.filter((d) => str(d, "cnhState") === "vencida").length;
   const expiringCount = drivers.filter((d) => str(d, "cnhState") === "vencendo").length;
-
-  const fields = [
-    { key: "name", label: t("myName"), required: true },
-    { key: "document", label: t("document") },
-    { key: "cnhNumber", label: t("cnhNumber") },
-    {
-      key: "cnhCategory",
-      label: t("cnhCategory"),
-      type: "picker" as const,
-      options: ["A", "B", "C", "D", "E", "AB", "AC", "AD", "AE"].map((s) => ({
-        value: s,
-        label: s,
-      })),
-    },
-    { key: "cnhDue", label: t("cnhDue"), type: "date" as const },
-    { key: "phone", label: t("phone") },
-    { key: "email", label: t("email"), type: "email" as const },
-    { key: "active", label: t("active"), type: "toggle" as const },
-    { key: "photo", label: t("photo"), type: "photo" as const, round: true },
-    { key: "notes", label: t("notes"), type: "textarea" as const },
-  ];
+  const detailTrips = detail
+    ? rows(data, "trips").filter((trip) => str(trip, "driverId") === str(detail, "id"))
+    : [];
 
   return (
     <section>
@@ -443,9 +557,42 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
         <h1>
           {t("navDrivers")} <Info text={t("infoCnh")} />
         </h1>
-        <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-          {t("newDriver")}
-        </button>
+        <div class="head-actions">
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              downloadCsv(
+                "motoristas.csv",
+                [
+                  t("driver"),
+                  t("document"),
+                  t("cnhCategory"),
+                  t("cnhDue"),
+                  t("phone"),
+                  t("email"),
+                  t("status"),
+                ],
+                filtered.map((driver) => [
+                  str(driver, "name"),
+                  maskDocument(str(driver, "document")),
+                  str(driver, "cnhCategory"),
+                  formatDate(str(driver, "cnhDue"), lang),
+                  maskPhone(str(driver, "phone")),
+                  str(driver, "email"),
+                  num(driver, "active")
+                    ? statusLabel(lang, "disponivel")
+                    : statusLabel(lang, "inativo"),
+                ]),
+              )
+            }
+          >
+            {t("exportCsv")}
+          </button>
+          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+            {t("newDriver")}
+          </button>
+        </div>
       </div>
       <FilterBar
         search={search}
@@ -517,8 +664,16 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
                     {formatDate(str(driver, "cnhDue"), lang)}{" "}
                     <Chip lang={lang} status={str(driver, "cnhState")} />
                   </td>
-                  <td class="tabular">{str(driver, "phone")}</td>
-                  <td>{str(driver, "email")}</td>
+                  <td>
+                    <ContactLinks phone={str(driver, "phone")} email="" lang={lang} />
+                  </td>
+                  <td>
+                    {str(driver, "email") ? (
+                      <a href={`mailto:${str(driver, "email")}`}>{str(driver, "email")}</a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>
                     <Chip lang={lang} status={num(driver, "active") ? "disponivel" : "inativo"} />
                   </td>
@@ -526,6 +681,7 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
                     <ActionMenu
                       label={t("actions")}
                       items={[
+                        { label: t("details"), onClick: () => setDetail(driver) },
                         { label: t("edit"), onClick: () => setEditing(driver) },
                         { label: t("remove"), danger: true, onClick: () => setRemoving(driver) },
                       ]}
@@ -539,9 +695,10 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
       </div>
       {(creating || editing) && (
         <FormModal
+          key={editing ? str(editing, "id") : "new-driver"}
           lang={lang}
           title={creating ? t("newDriver") : t("edit")}
-          fields={fields}
+          fields={driverFields(lang, editing ?? undefined)}
           initial={(editing ?? { cnhCategory: "E", active: true }) as FormValues}
           onClose={() => {
             setCreating(false);
@@ -566,6 +723,63 @@ export function DriversView({ lang, data, refresh, notify }: ViewProps) {
           }}
         />
       )}
+      {detail && (
+        <Drawer title={t("driverLabel")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <div class="detail-head">
+            <strong>{str(detail, "name")}</strong>
+            <Chip lang={lang} status={str(detail, "cnhState")} />
+          </div>
+          <dl class="detail-grid two">
+            <div>
+              <dt>{t("document")}</dt>
+              <dd class="tabular">{maskDocument(str(detail, "document")) || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("cnhNumber")}</dt>
+              <dd class="tabular">{str(detail, "cnhNumber") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("cnhCategory")}</dt>
+              <dd>{str(detail, "cnhCategory")}</dd>
+            </div>
+            <div>
+              <dt>{t("cnhDue")}</dt>
+              <dd>{formatDate(str(detail, "cnhDue"), lang)}</dd>
+            </div>
+          </dl>
+          <ContactLinks phone={str(detail, "phone")} email={str(detail, "email")} lang={lang} />
+          {str(detail, "notes") && (
+            <p class="muted">
+              {t("notes")}: {str(detail, "notes")}
+            </p>
+          )}
+          <h3>{t("navTrips")}</h3>
+          {detailTrips.length === 0 ? (
+            <p class="muted">{t("noHistory")}</p>
+          ) : (
+            <ul class="plain-list">
+              {detailTrips.map((trip) => (
+                <li key={str(trip, "id")}>
+                  {str(trip, "origin")} → {str(trip, "destination")} ·{" "}
+                  <Chip lang={lang} status={str(trip, "status")} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="drawer-actions">
+            <button
+              type="button"
+              class="btn primary"
+              onClick={() => {
+                setDetail(null);
+                setEditing(detail);
+              }}
+            >
+              {t("edit")}
+            </button>
+          </div>
+        </Drawer>
+      )}
     </section>
   );
 }
@@ -578,6 +792,7 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
   const [editing, setEditing] = useState<Row | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Row | null>(null);
+  const [detail, setDetail] = useState<Row | null>(null);
 
   const q = search.trim().toLowerCase();
   const filtered = clients.filter((client) => {
@@ -588,26 +803,41 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
       `${str(client, "name")} ${str(client, "document")} ${str(client, "contactName")} ${str(client, "email")}`.toLowerCase();
     return hay.includes(q);
   });
-
-  const fields = [
-    { key: "name", label: t("client"), required: true },
-    { key: "document", label: t("document") },
-    { key: "contactName", label: t("contact") },
-    { key: "email", label: t("email"), type: "email" as const },
-    { key: "phone", label: t("phone") },
-    { key: "address", label: t("address") },
-    { key: "active", label: t("active"), type: "toggle" as const },
-    { key: "logo", label: t("photo"), type: "photo" as const },
-    { key: "notes", label: t("notes"), type: "textarea" as const },
-  ];
+  const detailLoads = detail
+    ? rows(data, "loads").filter((load) => str(load, "clientId") === str(detail, "id"))
+    : [];
 
   return (
     <section>
       <div class="page-head">
         <h1>{t("navClients")}</h1>
-        <button type="button" class="btn primary" onClick={() => setCreating(true)}>
-          {t("newClient")}
-        </button>
+        <div class="head-actions">
+          <button
+            type="button"
+            class="btn ghost small"
+            onClick={() =>
+              downloadCsv(
+                "clientes.csv",
+                [t("client"), t("document"), t("contact"), t("phone"), t("email"), t("status")],
+                filtered.map((client) => [
+                  str(client, "name"),
+                  maskDocument(str(client, "document")),
+                  str(client, "contactName"),
+                  maskPhone(str(client, "phone")),
+                  str(client, "email"),
+                  num(client, "active")
+                    ? statusLabel(lang, "disponivel")
+                    : statusLabel(lang, "inativo"),
+                ]),
+              )
+            }
+          >
+            {t("exportCsv")}
+          </button>
+          <button type="button" class="btn primary" onClick={() => setCreating(true)}>
+            {t("newClient")}
+          </button>
+        </div>
       </div>
       <FilterBar
         search={search}
@@ -667,10 +897,18 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
                       {str(client, "name")}
                     </span>
                   </td>
-                  <td class="tabular">{str(client, "document")}</td>
+                  <td class="tabular">{maskDocument(str(client, "document"))}</td>
                   <td>{str(client, "contactName")}</td>
-                  <td class="tabular">{str(client, "phone")}</td>
-                  <td>{str(client, "email")}</td>
+                  <td>
+                    <ContactLinks phone={str(client, "phone")} email="" lang={lang} />
+                  </td>
+                  <td>
+                    {str(client, "email") ? (
+                      <a href={`mailto:${str(client, "email")}`}>{str(client, "email")}</a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>
                     <Chip lang={lang} status={num(client, "active") ? "disponivel" : "inativo"} />
                   </td>
@@ -678,6 +916,7 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
                     <ActionMenu
                       label={t("actions")}
                       items={[
+                        { label: t("details"), onClick: () => setDetail(client) },
                         { label: t("edit"), onClick: () => setEditing(client) },
                         { label: t("remove"), danger: true, onClick: () => setRemoving(client) },
                       ]}
@@ -691,9 +930,10 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
       </div>
       {(creating || editing) && (
         <FormModal
+          key={editing ? str(editing, "id") : "new-client"}
           lang={lang}
           title={creating ? t("newClient") : t("edit")}
-          fields={fields}
+          fields={clientFields(lang, editing ?? undefined)}
           initial={(editing ?? { active: true }) as FormValues}
           onClose={() => {
             setCreating(false);
@@ -717,6 +957,59 @@ export function ClientsView({ lang, data, refresh, notify }: ViewProps) {
             notify(t("removed"));
           }}
         />
+      )}
+      {detail && (
+        <Drawer title={t("clientLabel")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <div class="detail-head">
+            <strong>{str(detail, "name")}</strong>
+            <Chip lang={lang} status={num(detail, "active") ? "disponivel" : "inativo"} />
+          </div>
+          <dl class="detail-grid two">
+            <div>
+              <dt>{t("document")}</dt>
+              <dd class="tabular">{maskDocument(str(detail, "document")) || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("contact")}</dt>
+              <dd>{str(detail, "contactName") || "—"}</dd>
+            </div>
+            <div>
+              <dt>{t("address")}</dt>
+              <dd>{str(detail, "address") || "—"}</dd>
+            </div>
+          </dl>
+          <ContactLinks phone={str(detail, "phone")} email={str(detail, "email")} lang={lang} />
+          {str(detail, "notes") && (
+            <p class="muted">
+              {t("notes")}: {str(detail, "notes")}
+            </p>
+          )}
+          <h3>{t("navLoads")}</h3>
+          {detailLoads.length === 0 ? (
+            <p class="muted">{t("noHistory")}</p>
+          ) : (
+            <ul class="plain-list">
+              {detailLoads.map((load) => (
+                <li key={str(load, "id")}>
+                  {str(load, "description")} · {num(load, "weightKg")} kg ·{" "}
+                  <Chip lang={lang} status={str(load, "status")} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="drawer-actions">
+            <button
+              type="button"
+              class="btn primary"
+              onClick={() => {
+                setDetail(null);
+                setEditing(detail);
+              }}
+            >
+              {t("edit")}
+            </button>
+          </div>
+        </Drawer>
       )}
     </section>
   );

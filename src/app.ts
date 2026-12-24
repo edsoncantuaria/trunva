@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context as HonoContext } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { createContext, type AppDeps } from "./context.js";
@@ -7,7 +7,16 @@ import { registerFrota } from "./routes-frota.js";
 import { registerFinanceiro } from "./routes-financeiro.js";
 import { registerGestao } from "./routes-gestao.js";
 import { registerOperacao } from "./routes-operacao.js";
-import { HttpError, hashPassword, id, nowIso, token, verifyPassword } from "./util.js";
+import {
+  HttpError,
+  hashPassword,
+  id,
+  nowIso,
+  resolveClientIp,
+  sha256,
+  token,
+  verifyPassword,
+} from "./util.js";
 
 export type { AppDeps } from "./context.js";
 
@@ -15,6 +24,35 @@ export function createApp(deps: AppDeps) {
   const ctx = createContext(deps);
   const { db, auth, body, paymentEnv, sendMail, now } = ctx;
   const app = new Hono();
+
+  const attempts = new Map<string, { count: number; resetAt: number }>();
+  const clientIp = (c: HonoContext): string => {
+    const env = c.env as
+      | {
+          incoming?: { socket?: { remoteAddress?: string } };
+          server?: { incoming?: { socket?: { remoteAddress?: string } } };
+        }
+      | undefined;
+    return resolveClientIp({
+      socket: env?.incoming?.socket?.remoteAddress ?? env?.server?.incoming?.socket?.remoteAddress,
+      forwardedFor: c.req.header("x-forwarded-for"),
+      realIp: c.req.header("x-real-ip"),
+    });
+  };
+  const rateLimit = (c: HonoContext, action: string, max: number) => {
+    const nowMs = Date.now();
+    if (attempts.size > 1000)
+      for (const [key, value] of attempts) if (value.resetAt <= nowMs) attempts.delete(key);
+    const key = `${action}:${clientIp(c)}`;
+    const current = attempts.get(key);
+    if (!current || current.resetAt <= nowMs) {
+      attempts.set(key, { count: 1, resetAt: nowMs + 15 * 60e3 });
+      return;
+    }
+    current.count += 1;
+    if (current.count > max)
+      throw new HttpError(429, "Muitas tentativas. Aguarde alguns minutos e tente de novo.");
+  };
 
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: err.message }, err.status as 400);
@@ -87,6 +125,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post("/api/auth/login", async (c) => {
+    rateLimit(c, "login", 10);
     const input = await body(
       c,
       z.object({
@@ -100,6 +139,7 @@ export function createApp(deps: AppDeps) {
     );
     if (!user || !verifyPassword(input.password, user.passwordHash))
       throw new HttpError(401, "E-mail ou senha não conferem.");
+    attempts.delete(`login:${clientIp(c)}`);
     startSession(c as never, user.id);
     return c.json({ ok: true });
   });
@@ -112,6 +152,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post("/api/auth/forgot", async (c) => {
+    rateLimit(c, "forgot", 5);
     const input = await body(c, z.object({ email: z.string().trim().email() }));
     const user = db.get<{ id: string }>(
       "SELECT id FROM users WHERE email = ?",
@@ -119,11 +160,13 @@ export function createApp(deps: AppDeps) {
     );
     if (!user) return c.json({ ok: true });
     const reset = token();
+    const resetHash = sha256(reset);
     db.run(
-      "INSERT INTO password_resets (token, user_id, expires_at) VALUES (?,?,?)",
-      reset,
+      "INSERT INTO password_resets (token, user_id, expires_at, token_hash) VALUES (?,?,?,?)",
+      resetHash,
       user.id,
       new Date(now().getTime() + 3600e3).toISOString(),
+      resetHash,
     );
     await sendMail(
       input.email.toLowerCase(),
@@ -134,6 +177,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post("/api/auth/reset", async (c) => {
+    rateLimit(c, "reset", 10);
     const input = await body(
       c,
       z.object({
@@ -141,8 +185,15 @@ export function createApp(deps: AppDeps) {
         password: z.string().min(8).max(200),
       }),
     );
-    const row = db.get<{ userId: string; expiresAt: string; used: number }>(
-      "SELECT user_id AS userId, expires_at AS expiresAt, used FROM password_resets WHERE token = ?",
+    const tokenHash = sha256(input.token);
+    // Novos links guardam só o hash; links legados (token_hash IS NULL) seguem
+    // aceitando o token em claro, nunca o próprio hash armazenado.
+    const row = db.get<{ userId: string; expiresAt: string; used: number; storedToken: string }>(
+      `SELECT user_id AS userId, expires_at AS expiresAt, used, token AS storedToken
+       FROM password_resets
+       WHERE (token_hash IS NOT NULL AND token_hash = ?)
+          OR (token_hash IS NULL AND token = ?)`,
+      tokenHash,
       input.token,
     );
     if (!row || row.used || row.expiresAt < now().toISOString())
@@ -153,7 +204,8 @@ export function createApp(deps: AppDeps) {
         hashPassword(input.password),
         row.userId,
       );
-      db.run("UPDATE password_resets SET used = 1 WHERE token = ?", input.token);
+      db.run("UPDATE password_resets SET used = 1 WHERE token = ?", row.storedToken);
+      db.run("UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0", row.userId);
       db.run("DELETE FROM sessions WHERE user_id = ?", row.userId);
     });
     return c.json({ ok: true });
@@ -168,6 +220,7 @@ export function createApp(deps: AppDeps) {
       photo: me.photo,
       firmName: me.firmName,
       firmLogo: me.firmLogo,
+      firmDocument: me.firmDocument,
       plan: me.plan,
       plans: PLANS,
     });

@@ -26,6 +26,11 @@ const loadInput = z.object({
 
 export function registerOperacao(app: Hono, ctx: Context) {
   const { db, auth, body, param, own, fiscalEnv, deps, now } = ctx;
+  const today = () => todaySP(now());
+  const checkTripDates = (departureAt: string, promisedAt: string) => {
+    if (departureAt && promisedAt && promisedAt < departureAt)
+      throw new HttpError(400, "A entrega prometida não pode ser antes da saída.");
+  };
 
   app.get("/api/loads", (c) => {
     const me = auth(c);
@@ -45,6 +50,12 @@ export function registerOperacao(app: Hono, ctx: Context) {
     const me = auth(c);
     const input = await body(c, loadInput);
     own("clients", input.clientId, me.firmId);
+    if (
+      input.deadline &&
+      input.deadline < today() &&
+      (input.status === "pendente" || input.status === "alocada")
+    )
+      throw new HttpError(400, "O prazo da carga não pode estar no passado.");
     const loadId = id("car");
     db.run(
       `INSERT INTO loads (id, firm_id, client_id, description, origin, destination,
@@ -73,6 +84,17 @@ export function registerOperacao(app: Hono, ctx: Context) {
     own("loads", param(c), me.firmId);
     const input = await body(c, loadInput);
     own("clients", input.clientId, me.firmId);
+    const existing = db.get<{ deadline: string }>(
+      "SELECT deadline FROM loads WHERE id = ?",
+      param(c),
+    );
+    if (
+      input.deadline &&
+      input.deadline < today() &&
+      input.deadline !== existing?.deadline &&
+      (input.status === "pendente" || input.status === "alocada")
+    )
+      throw new HttpError(400, "O prazo da carga não pode estar no passado.");
     db.run(
       `UPDATE loads SET client_id=?, description=?, origin=?, destination=?, weight_kg=?,
        volume_m3=?, value_cents=?, deadline=?, status=?, photo=?, notes=? WHERE id=?`,
@@ -160,6 +182,7 @@ export function registerOperacao(app: Hono, ctx: Context) {
     );
     own("vehicles", input.vehicleId, me.firmId);
     own("drivers", input.driverId, me.firmId);
+    checkTripDates(input.departureAt, input.promisedAt);
     const vehicle = db.get<{ status: string; capacityKg: number }>(
       "SELECT status, capacity_kg AS capacityKg FROM vehicles WHERE id = ?",
       input.vehicleId,
@@ -226,6 +249,40 @@ export function registerOperacao(app: Hono, ctx: Context) {
       );
     });
     return c.json({ id: tripId }, 201);
+  });
+
+  app.put("/api/trips/:id", async (c) => {
+    const me = auth(c);
+    own("trips", param(c), me.firmId);
+    const input = await body(
+      c,
+      z.object({
+        origin: str(160),
+        destination: str(160),
+        departureAt: dateStr,
+        promisedAt: dateStr,
+        distanceKm: z.number().min(0).max(100000).default(0),
+        freightCents: z.number().int().min(0).default(0),
+        notes: str(1000),
+      }),
+    );
+    const trip = db.get<{ status: string }>("SELECT status FROM trips WHERE id = ?", param(c))!;
+    if (trip.status === "entregue" || trip.status === "cancelada")
+      throw new HttpError(409, "Viagem finalizada não pode ser editada.");
+    checkTripDates(input.departureAt, input.promisedAt);
+    db.run(
+      `UPDATE trips SET origin=?, destination=?, departure_at=?, promised_at=?,
+       distance_km=?, freight_cents=?, notes=? WHERE id=?`,
+      input.origin,
+      input.destination,
+      input.departureAt,
+      input.promisedAt,
+      input.distanceKm,
+      input.freightCents,
+      input.notes,
+      param(c),
+    );
+    return c.json({ ok: true });
   });
 
   app.post("/api/trips/:id/status", async (c) => {
@@ -309,22 +366,21 @@ export function registerOperacao(app: Hono, ctx: Context) {
     });
   });
 
+  const fiscalInput = z.object({
+    tripId: str(60),
+    kind: z.enum(FISCAL_KINDS).default("cte"),
+    accessKey: str(60),
+    number: str(30),
+    series: str(10),
+    issuer: str(180),
+    taker: str(180),
+    valueCents: z.number().int().min(0).default(0),
+    taxCents: z.number().int().min(0).default(0),
+  });
+
   app.post("/api/fiscal", async (c) => {
     const me = auth(c);
-    const input = await body(
-      c,
-      z.object({
-        tripId: str(60),
-        kind: z.enum(FISCAL_KINDS).default("cte"),
-        accessKey: str(60),
-        number: str(30),
-        series: str(10),
-        issuer: str(180),
-        taker: str(180),
-        valueCents: z.number().int().min(0).default(0),
-        taxCents: z.number().int().min(0).default(0),
-      }),
-    );
+    const input = await body(c, fiscalInput);
     if (input.tripId) own("trips", input.tripId, me.firmId);
     const accessKey = input.accessKey ? validateFiscalKey(input.accessKey) : "";
     const docId = id("doc");
@@ -346,6 +402,35 @@ export function registerOperacao(app: Hono, ctx: Context) {
       nowIso(),
     );
     return c.json({ id: docId }, 201);
+  });
+
+  app.put("/api/fiscal/:id", async (c) => {
+    const me = auth(c);
+    own("fiscal_docs", param(c), me.firmId);
+    const doc = db.get<{ status: string }>(
+      "SELECT status FROM fiscal_docs WHERE id = ?",
+      param(c),
+    )!;
+    if (doc.status === "autorizada")
+      throw new HttpError(409, "Documento autorizado não pode ser editado.");
+    const input = await body(c, fiscalInput);
+    if (input.tripId) own("trips", input.tripId, me.firmId);
+    const accessKey = input.accessKey ? validateFiscalKey(input.accessKey) : "";
+    db.run(
+      `UPDATE fiscal_docs SET trip_id=?, kind=?, access_key=?, number=?, series=?, issuer=?,
+       taker=?, value_cents=?, tax_cents=? WHERE id=?`,
+      input.tripId,
+      input.kind,
+      accessKey,
+      input.number,
+      input.series,
+      input.issuer,
+      input.taker,
+      input.valueCents,
+      input.taxCents,
+      param(c),
+    );
+    return c.json({ ok: true });
   });
 
   app.post("/api/fiscal/:id/emit", async (c) => {

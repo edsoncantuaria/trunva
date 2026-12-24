@@ -6,8 +6,13 @@ import {
   MAINTENANCE_KINDS,
   VEHICLE_STATUSES,
   VEHICLE_TYPES,
+  formatPhoneBr,
+  isValidDocument,
+  isValidPhoneBr,
   maintenanceState,
   normalizePlate,
+  onlyDigits,
+  phoneDigitsBr,
   planOf,
   validityState,
 } from "./domain.js";
@@ -52,6 +57,23 @@ const clientInput = z.object({
   notes: str(1000),
   active: z.boolean().default(true),
 });
+
+/** Valida documento e telefone novos; registro legado inalterado continua editável. */
+function validateContact(
+  input: { document: string; phone: string },
+  existing?: { document: string; phone: string },
+) {
+  const doc = input.document.trim();
+  const docChanged = !existing || onlyDigits(doc) !== onlyDigits(existing.document);
+  if (doc && docChanged && !isValidDocument(doc))
+    throw new HttpError(400, "CPF/CNPJ inválido. Confira os dígitos verificadores.");
+  const phone = input.phone.trim();
+  const phoneSame = Boolean(existing && phoneDigitsBr(phone) === phoneDigitsBr(existing.phone));
+  if (phone && !phoneSame && !isValidPhoneBr(phone))
+    throw new HttpError(400, "Telefone inválido. Use (11) 98765-4321 ou (11) 3456-7890.");
+  if (phone && isValidPhoneBr(phone)) input.phone = formatPhoneBr(phone);
+  else if (phone && phoneSame && existing) input.phone = formatPhoneBr(existing.phone) || phone;
+}
 
 export function registerFrota(app: Hono, ctx: Context) {
   const { db, auth, body, param, own, now } = ctx;
@@ -185,23 +207,26 @@ export function registerFrota(app: Hono, ctx: Context) {
     });
   });
 
+  const maintenanceInput = z.object({
+    vehicleId: z.string().min(1),
+    kind: z.enum(MAINTENANCE_KINDS).default("preventiva"),
+    description: z.string().trim().min(2).max(240),
+    doneAt: dateStr,
+    odometerKm: z.number().int().min(0).default(0),
+    costCents: z.number().int().min(0).default(0),
+    nextDueDate: dateStr,
+    nextDueKm: z.number().int().min(0).default(0),
+    supplier: str(140),
+  });
+
   app.post("/api/maintenances", async (c) => {
     const me = auth(c);
-    const input = await body(
-      c,
-      z.object({
-        vehicleId: z.string().min(1),
-        kind: z.enum(MAINTENANCE_KINDS).default("preventiva"),
-        description: z.string().trim().min(2).max(240),
-        doneAt: dateStr,
-        odometerKm: z.number().int().min(0).default(0),
-        costCents: z.number().int().min(0).default(0),
-        nextDueDate: dateStr,
-        nextDueKm: z.number().int().min(0).default(0),
-        supplier: str(140),
-      }),
-    );
+    const input = await body(c, maintenanceInput);
     own("vehicles", input.vehicleId, me.firmId);
+    if (input.doneAt && input.nextDueDate && input.nextDueDate < input.doneAt)
+      throw new HttpError(400, "A próxima manutenção não pode ser antes da realizada.");
+    if (input.nextDueKm > 0 && input.odometerKm > 0 && input.nextDueKm < input.odometerKm)
+      throw new HttpError(400, "A próxima quilometragem não pode ser menor que a atual.");
     const maintenanceId = id("man");
     db.run(
       `INSERT INTO maintenances (id, firm_id, vehicle_id, kind, description, done_at,
@@ -221,6 +246,32 @@ export function registerFrota(app: Hono, ctx: Context) {
       nowIso(),
     );
     return c.json({ id: maintenanceId }, 201);
+  });
+
+  app.put("/api/maintenances/:id", async (c) => {
+    const me = auth(c);
+    own("maintenances", param(c), me.firmId);
+    const input = await body(c, maintenanceInput);
+    own("vehicles", input.vehicleId, me.firmId);
+    if (input.doneAt && input.nextDueDate && input.nextDueDate < input.doneAt)
+      throw new HttpError(400, "A próxima manutenção não pode ser antes da realizada.");
+    if (input.nextDueKm > 0 && input.odometerKm > 0 && input.nextDueKm < input.odometerKm)
+      throw new HttpError(400, "A próxima quilometragem não pode ser menor que a atual.");
+    db.run(
+      `UPDATE maintenances SET vehicle_id=?, kind=?, description=?, done_at=?, odometer_km=?,
+       cost_cents=?, next_due_date=?, next_due_km=?, supplier=? WHERE id=?`,
+      input.vehicleId,
+      input.kind,
+      input.description,
+      input.doneAt,
+      input.odometerKm,
+      input.costCents,
+      input.nextDueDate,
+      input.nextDueKm,
+      input.supplier,
+      param(c),
+    );
+    return c.json({ ok: true });
   });
 
   app.delete("/api/maintenances/:id", (c) => {
@@ -247,6 +298,7 @@ export function registerFrota(app: Hono, ctx: Context) {
   app.post("/api/drivers", async (c) => {
     const me = auth(c);
     const input = await body(c, driverInput);
+    validateContact(input);
     const driverId = id("mot");
     db.run(
       `INSERT INTO drivers (id, firm_id, name, document, cnh_number, cnh_category, cnh_due,
@@ -272,6 +324,11 @@ export function registerFrota(app: Hono, ctx: Context) {
     const me = auth(c);
     own("drivers", param(c), me.firmId);
     const input = await body(c, driverInput);
+    const existing = db.get<{ document: string; phone: string }>(
+      "SELECT document, phone FROM drivers WHERE id = ?",
+      param(c),
+    );
+    validateContact(input, existing);
     db.run(
       `UPDATE drivers SET name=?, document=?, cnh_number=?, cnh_category=?, cnh_due=?,
        phone=?, email=?, photo=?, active=?, notes=? WHERE id=?`,
@@ -313,6 +370,7 @@ export function registerFrota(app: Hono, ctx: Context) {
   app.post("/api/clients", async (c) => {
     const me = auth(c);
     const input = await body(c, clientInput);
+    validateContact(input);
     const clientId = id("cli");
     db.run(
       `INSERT INTO clients (id, firm_id, name, document, email, phone, contact_name, logo,
@@ -337,6 +395,11 @@ export function registerFrota(app: Hono, ctx: Context) {
     const me = auth(c);
     own("clients", param(c), me.firmId);
     const input = await body(c, clientInput);
+    const existing = db.get<{ document: string; phone: string }>(
+      "SELECT document, phone FROM clients WHERE id = ?",
+      param(c),
+    );
+    validateContact(input, existing);
     db.run(
       `UPDATE clients SET name=?, document=?, email=?, phone=?, contact_name=?, logo=?,
        address=?, notes=?, active=? WHERE id=?`,
